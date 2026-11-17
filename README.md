@@ -2,6 +2,8 @@
 
 **Live demo:** https://zov911.github.io/trim-press-tonnage-calculator/
 
+[![Trim Press Tonnage Calculator: Trim press tonnage for castings, forgings and sheet metal](og.png)](https://zov911.github.io/trim-press-tonnage-calculator/)
+
 Calculates the trimming and blanking force for die castings, forgings and sheet metal, then recommends a press capacity class. Results update live in US or metric units.
 
 ## Features
@@ -29,6 +31,23 @@ Results are given in kN, US tons and metric tonnes. Shear strengths are typical 
 ## Tech
 
 A single self-contained `index.html`: vanilla HTML, CSS and JavaScript with no build step and no dependencies (Google Fonts only).
+
+## More from zov911
+
+| Tool | What it does |
+|---|---|
+| [B2B Revenue Engine](https://zov911.github.io/b2b-revenue-engine/) | Price the revenue leaking between marketing and sales |
+| [AI Lead Qualification Agent](https://zov911.github.io/ai-lead-qualification-agent/) | Score, qualify and route inbound leads inside the CRM |
+| [Marketing Signal Dashboard](https://zov911.github.io/marketing-signal-dashboard/) | GA4, Search Console and sGTM with six attribution models |
+| [Release Launch Kit](https://zov911.github.io/release-launch-kit/) | Turn release notes into launch content for every channel |
+| [FINTRAC Fines Calculator](https://zov911.github.io/fintrac-fines-calculator/) | Estimate AML penalty exposure under Canada's 2026 rules |
+| [FINTRAC Report Checker](https://zov911.github.io/fintrac-report-checker/) | Check which FINTRAC report a transaction needs and when |
+| [DFIR Investigation Builder](https://zov911.github.io/dfir-investigation-builder/) | Build a prioritized forensic artifact checklist for a case |
+| [Generator Sizing Calculator](https://zov911.github.io/generator-sizing-calculator/) | Size a standby or prime generator with derating and fuel burn |
+| [Production Target Calculator](https://zov911.github.io/production-target-calculator/) | Case targets, cycle time and staffing for assembly lines |
+| [Foodservice ROI Calculator](https://zov911.github.io/foodservice-roi-calculator/) | Business case for foodservice software in senior living |
+| [Ideas Lab](https://zov911.github.io/ideas-lab/) | Vote on the AI agents and calculators zov911 builds next |
+| [Talk to Your Analytics](https://github.com/zov911/talk-to-your-analytics) | Ask Claude why leads dropped across GA4, Search Console and HubSpot |
 
 ---
 
