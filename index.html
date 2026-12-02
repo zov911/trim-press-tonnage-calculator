@@ -330,6 +330,28 @@ select.num-unit{cursor:pointer;}
     </div>
   </div>
 
+  <section class="viz3d" aria-label="Interactive 3D press models">
+    <style>
+    .viz3d{margin-top:20px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--r2);padding:18px 20px}
+    .viz3d-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin-bottom:12px}
+    .viz3d-h b{font-family:'Oswald',sans-serif;font-size:18px;font-weight:500;letter-spacing:.5px;text-transform:uppercase}
+    .viz3d-h span{color:var(--muted);font-size:13px}
+    .viz3d-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+    .viz3d-g a{display:block;padding:12px 14px;background:var(--bg3);border:1px solid var(--border);border-radius:var(--r);text-decoration:none;color:var(--text);transition:border-color .18s,transform .18s}
+    .viz3d-g a:hover,.viz3d-g a:focus-visible{border-color:var(--yellow);transform:translateY(-2px)}
+    .viz3d-g small{display:block;font-size:10.5px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--yellow)}
+    .viz3d-g strong{display:block;font-family:'Oswald',sans-serif;font-weight:500;font-size:16px;margin:2px 0}
+    .viz3d-g em{display:block;font-style:normal;color:var(--muted);font-size:12.5px;line-height:1.45}
+    </style>
+    <div class="viz3d-h"><b>See it in 3D</b><span>Where the tonnage comes from, when the press can deliver it, and what is inside the die.</span></div>
+    <div class="viz3d-g">
+      <a href="3d/anatomy.html"><small>Model 1</small><strong>Press anatomy</strong><em>17 labelled parts, x-ray, section, explode, follow the power.</em></a>
+      <a href="3d/physics.html" id="viz3dPhysics"><small>Model 2</small><strong>Blanking physics</strong><em>Tonnage curve vs your cut, flywheel slowdown, snap-through, live parts.</em></a>
+      <a href="3d/assembly.html"><small>Model 3</small><strong>Die assembly</strong><em>Take a blanking die apart step by step and put it back.</em></a>
+      <a href="3d/line.html"><small>Model 4</small><strong>Stamping line</strong><em>Coil, straightener, servo feed, progressive die, conveyor: parts on the flow.</em></a>
+    </div>
+  </section>
+
   <aside class="cta-strip" aria-label="Contact">
     <div class="cta-text">
       <div class="cta-k">For press builders, die shops &amp; foundries</div>
@@ -740,6 +762,16 @@ function writeHash(){
   HASH_KEYS.forEach(k => { if(S[k] !== '' && S[k] !== null && S[k] !== DEFAULTS[k]) p.set(k, S[k]); });
   const h = p.toString();
   try { history.replaceState(null, '', h ? '#' + h : location.pathname + location.search); } catch(e) {}
+  // carry the job into the 3D physics model (metric; other shapes as a round blank of equal cut length)
+  const pl = document.getElementById('viz3dPhysics');
+  if(pl){
+    const k = S.unit === 'us' ? 25.4 : 1, per = perimeter() * k, t = (parseFloat(S.thick) || 0) * k;
+    const q = new URLSearchParams();
+    if(S.mat) q.set('mat', S.mat);
+    if(per > 0) q.set('d1', Math.round(per / Math.PI));
+    if(t > 0) q.set('thick', +t.toFixed(1));
+    pl.href = '3d/physics.html' + (q.toString() ? '#' + q : '');
+  }
 }
 function readHash(){
   const p = new URLSearchParams(location.hash.slice(1));

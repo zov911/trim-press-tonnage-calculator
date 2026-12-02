@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How a Stamping Press Works — 4 Interactive 3D Models</title>
+<meta name="description" content="Four interactive 3D models of a mechanical stamping press: press anatomy, live blanking physics (tonnage curve, flywheel energy, snap-through), a die set you can take apart and a coil-fed stamping line with a progressive die.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect width='40' height='40' rx='8' fill='%23F5C100'/><rect x='8' y='8' width='24' height='6' fill='%23000'/><rect x='12' y='16' width='16' height='3' fill='%23000'/><rect x='9' y='22' width='22' height='10' fill='%23000'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/viz.css">
+<style>
+body{overflow:auto}
+.wrap{max-width:1100px;margin:0 auto;padding:0 18px 40px}
+.hero{padding:42px 0 26px}
+.kicker{font-size:11px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--yellow)}
+.hero h2{font-family:'Oswald',sans-serif;font-size:clamp(30px,5vw,46px);font-weight:600;line-height:1.05;margin:8px 0 12px;letter-spacing:.3px}
+.hero p{color:var(--muted);font-size:16px;line-height:1.6;max-width:720px}
+.models{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.model{display:flex;flex-direction:column;background:var(--bg2);border:1px solid var(--border);border-radius:14px;overflow:hidden;text-decoration:none;color:inherit;transition:border-color .2s,transform .2s}
+.model:hover,.model:focus-visible{border-color:var(--yellow);transform:translateY(-3px)}
+.model svg{display:block;width:100%;height:auto;background:#101010;border-bottom:1px solid var(--border)}
+.model .b{padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px;flex:1}
+.model .n{font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:var(--yellow)}
+.model h3{font-family:'Oswald',sans-serif;font-size:22px;font-weight:500}
+.model p{color:var(--muted);line-height:1.55;font-size:13.5px}
+.model ul{color:var(--muted);font-size:13px;line-height:1.6;padding-left:18px}
+.model .go{margin-top:auto;font-family:'Oswald',sans-serif;color:var(--yellow);letter-spacing:.6px}
+.sec{margin-top:34px}
+.sec h2{font-family:'Oswald',sans-serif;font-size:20px;font-weight:500;letter-spacing:1px;text-transform:uppercase;margin-bottom:12px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px}
+.flow span{background:var(--bg3);border:1px solid var(--border2);border-radius:20px;padding:5px 11px}
+.flow i{color:var(--yellow);font-style:normal}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.6px}
+td:first-child{color:var(--text);font-weight:600;white-space:nowrap}
+td{color:var(--muted)}
+code{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--yellow)}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="logo" href="./" aria-label="3D press models home"><svg width="18" height="18" viewBox="0 0 40 40"><rect x="4" y="4" width="32" height="8" rx="2"/><rect x="8" y="14" width="24" height="3" rx="1.5"/><rect x="6" y="20" width="28" height="14" rx="2"/></svg></a>
+  <div><h1>Stamping press in 3D</h1><div class="sub">Companion to the Trim Press Tonnage Calculator</div></div>
+  <nav aria-label="Press models">
+    <a href="./" aria-current="page">Overview</a><a href="anatomy.html">1 · Anatomy</a><a href="physics.html">2 · Physics</a><a href="assembly.html">3 · Die assembly</a><a href="line.html">4 · Line</a><a href="../">Calculator</a>
+  </nav>
+</header>
+
+<div class="wrap">
+  <section class="hero">
+    <div class="kicker">Interactive 3D · runs in the browser</div>
+    <h2>How a stamping press cuts metal</h2>
+    <p>The calculator tells you how many tonnes a cut needs. These four models show where that force comes from, when in the stroke the press can deliver it, what each hit costs the flywheel, and what sits inside the die, and how a whole line turns a coil into finished parts. Drag to orbit, click any part for its own buttons.</p>
+  </section>
+
+  <div class="models">
+    <a class="model" href="anatomy.html">
+      <svg viewBox="0 0 320 150" aria-hidden="true"><rect x="96" y="18" width="128" height="34" rx="4" fill="#3b4148"/><rect x="104" y="52" width="18" height="70" fill="#3b4148"/><rect x="198" y="52" width="18" height="70" fill="#3b4148"/><rect x="124" y="64" width="72" height="26" rx="3" fill="#F5C100"/><rect x="132" y="104" width="56" height="8" fill="#b9c0c8"/><rect x="86" y="122" width="148" height="20" rx="3" fill="#3b4148"/><circle cx="236" cy="38" r="26" fill="none" stroke="#6f6f6f" stroke-width="6"/><path d="M40 40 H90 M40 80 H120 M260 90 H230" stroke="#9a9a9a" stroke-dasharray="3 3"/><rect x="8" y="33" width="34" height="12" rx="3" fill="#1c1c1c" stroke="#3a3a3a"/><rect x="8" y="73" width="34" height="12" rx="3" fill="#1c1c1c" stroke="#3a3a3a"/><rect x="262" y="84" width="48" height="12" rx="3" fill="#1c1c1c" stroke="#F5C100"/></svg>
+      <div class="b">
+        <div class="n">Model 1 · with descriptions</div>
+        <h3>Press anatomy</h3>
+        <p>A straight-side mechanical press with 17 labelled parts. Run the stroke, x-ray the frame, cut it open, explode it, or let "Follow the power" walk the energy from the motor to the die.</p>
+        <ul><li>Labels with leader lines that never cover the model</li><li>Per-part buttons: take it out, disengage the clutch, break the light curtain, roll the bolster out for a die change, inch the slide</li><li>Phase readout: down-stroke, cut, BDC, up-stroke, feed</li></ul>
+        <span class="go">Open anatomy →</span>
+      </div>
+    </a>
+    <a class="model" href="physics.html">
+      <svg viewBox="0 0 320 150" aria-hidden="true"><line x1="30" y1="125" x2="300" y2="125" stroke="#3a3a3a"/><line x1="30" y1="15" x2="30" y2="125" stroke="#3a3a3a"/><path d="M30 30 H80 C130 40 200 70 300 82" fill="none" stroke="#F5C100" stroke-width="3"/><path d="M40 125 C46 60 52 48 58 52 L66 58 L68 120 L76 122" fill="none" stroke="#60a5fa" stroke-width="3"/><line x1="80" y1="18" x2="80" y2="125" stroke="#555" stroke-dasharray="3 3"/><text x="84" y="26" fill="#6f6f6f" font-size="10" font-family="DM Sans">rating point</text><text x="200" y="64" fill="#F5C100" font-size="11" font-family="DM Sans">press capacity</text><text x="86" y="100" fill="#60a5fa" font-size="11" font-family="DM Sans">blanking force</text></svg>
+      <div class="b">
+        <div class="n">Model 2 · mechanism and physics</div>
+        <h3>Blanking physics</h3>
+        <p>The press blanks discs from a strip in real time or slow motion. Every number comes from a tested physics model, the same shear formula as the calculator.</p>
+        <ul><li>Slider-crank motion and the tonnage curve</li><li>Flywheel slowdown per hit, motor recovery, stall</li><li>Frame stretch and snap-through, clearance effects</li><li>Blanks fall through the die, slide down the chute, pile in the bin</li></ul>
+        <span class="go">Open physics →</span>
+      </div>
+    </a>
+    <a class="model" href="assembly.html">
+      <svg viewBox="0 0 320 150" aria-hidden="true"><rect x="100" y="12" width="120" height="12" rx="2" fill="#5d646c"/><rect x="120" y="34" width="80" height="6" fill="#d6dbe0"/><rect x="120" y="48" width="80" height="8" fill="#b9c0c8"/><rect x="146" y="64" width="28" height="22" fill="#d6dbe0"/><rect x="120" y="94" width="80" height="6" fill="#F5C100"/><rect x="116" y="110" width="88" height="10" fill="#d6dbe0"/><rect x="96" y="128" width="128" height="12" rx="2" fill="#5d646c"/><rect x="104" y="92" width="5" height="36" fill="#b9c0c8"/><rect x="211" y="92" width="5" height="36" fill="#b9c0c8"/><path d="M160 4 V10 M160 26 V32" stroke="#F5C100" stroke-width="2" marker-end="none"/></svg>
+      <div class="b">
+        <div class="n">Model 3 · assembly and disassembly</div>
+        <h3>Die assembly</h3>
+        <p>A blanking die set taken apart in the order a die maker would: fasteners, upper shoe, bushings, backing plate, retainer, punch, springs, stripper, die block. Step through it or put it back together.</p>
+        <ul><li>8-step sequence with the reason for each step</li><li>Remove any single part, isolate it, turn it to inspect</li><li>"Stroke the die": the stripper lands before the punch cuts</li></ul>
+        <span class="go">Open die assembly →</span>
+      </div>
+    </a>
+    <a class="model" href="line.html">
+      <svg viewBox="0 0 320 150" aria-hidden="true"><circle cx="36" cy="70" r="26" fill="#9aa3ad"/><circle cx="36" cy="70" r="10" fill="#101010"/><path d="M36 44 L80 62 L100 62 Q120 110 140 62 L190 62 L280 62" fill="none" stroke="#b4bcc5" stroke-width="3"/><rect x="78" y="50" width="22" height="24" fill="#3b4148"/><circle cx="84" cy="66" r="4" fill="#b9c0c8"/><circle cx="94" cy="58" r="4" fill="#b9c0c8"/><rect x="150" y="50" width="14" height="24" fill="#3b4148"/><rect x="176" y="20" width="56" height="18" fill="#3b4148"/><rect x="180" y="38" width="10" height="70" fill="#3b4148"/><rect x="218" y="38" width="10" height="70" fill="#3b4148"/><rect x="192" y="44" width="24" height="12" fill="#F5C100"/><circle cx="246" cy="62" r="4" fill="#060606"/><circle cx="262" cy="62" r="4" fill="#060606"/><path d="M200 110 L300 128" stroke="#F5C100" stroke-width="6"/><circle cx="250" cy="118" r="5" fill="#c9d0d8"/><circle cx="280" cy="123" r="5" fill="#c9d0d8"/></svg>
+      <div class="b">
+        <div class="n">Model 4 · production line</div>
+        <h3>Stamping line</h3>
+        <p>Coil to finished parts on the flow: decoiler, 7-roll straightener, free loop with a sensor, servo roll feeder, the press with a 4-station progressive die, parts chute and conveyor, scrap chopper.</p>
+        <ul><li>Steady upstream, stop-and-go feed, the loop buffers the difference</li><li>Pierce, form a dome, pierce, blank: one part per stroke</li><li>Buttons per machine: change coil, open the rolls, jog, single hit, open the die, stop the belt, chop</li></ul>
+        <span class="go">Open the line →</span>
+      </div>
+    </a>
+  </div>
+
+  <section class="sec">
+    <h2>The idea in one line</h2>
+    <div class="card">
+      <div class="flow"><span>Motor</span><i>→</i><span>Belt</span><i>→</i><span>Flywheel (stores energy)</span><i>→</i><span>Clutch</span><i>→</i><span>Crankshaft</span><i>→</i><span>Pitman</span><i>→</i><span>Slide</span><i>→</i><span>Punch</span><i>→</i><span>Sheet</span><i>→</i><span>Die</span><i>→</i><span>Bolster · Bed</span><i>→</i><span>Tie rods · Crown</span></div>
+      <p style="margin-top:10px">Force goes round the frame in a closed loop; energy comes out of the flywheel. So a press can be short of <b>tonnage</b> (force at the height where the cut happens) or short of <b>energy</b> (work per hit), and they are different checks. The calculator answers the first; model 2 shows both.</p>
+    </div>
+  </section>
+
+  <section class="sec grid2">
+    <div class="card">
+      <h2>Key numbers used</h2>
+      <table>
+        <tr><th>Quantity</th><th>Rule</th></tr>
+        <tr><td>Blanking force</td><td>cut length × thickness × shear strength (× clearance factor)</td></tr>
+        <tr><td>Slide motion</td><td>s = r(1−cos θ) + L − √(L² − r² sin² θ)</td></tr>
+        <tr><td>Capacity above rating point</td><td>F · ds/dθ = rated torque (drive-limited)</td></tr>
+        <tr><td>Flywheel</td><td>E = ½Iω²; 10% speed drop = 19% energy</td></tr>
+        <tr><td>Snap-through</td><td>frame stores ½F·δ, released at fracture</td></tr>
+        <tr><td>Clearance</td><td>~6–12% of thickness per side (steel), more for hard grades</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h2>How it is built</h2>
+      <table>
+        <tr><th>Library</th><th>Used for</th></tr>
+        <tr><td>three.js r169</td><td>Rendering, PBR materials, shadows, orbit controls (from CDN, no build step)</td></tr>
+        <tr><td><a href="https://github.com/Moh4696/open-3d-skills">open-3d-skills</a></td><td><code>lib/explode.js</code>: staged explode, labels, x-ray, section, picking. Vendored (MIT) and extended</td></tr>
+        <tr><td><a href="https://github.com/Moh4696/inkworks-skill">inkworks</a></td><td>Rules borrowed: one driver variable (crank angle), honest phases from the physics</td></tr>
+        <tr><td><a href="https://github.com/Aaryan1524/Visualize">Visualize</a></td><td>Approach borrowed: a tested simulation model drives the picture (<code>test/physics.test.mjs</code>)</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <p class="foot" style="margin-top:26px">Teaching models with illustrative dimensions, not design tools. Use certified material data and your press builder's tonnage and energy curves for real jobs. <a href="../">Trim Press Tonnage Calculator</a> · <a href="RESEARCH.ru.md">Research notes (RU)</a> · Built by <a href="https://zov911.com">zov911</a>.</p>
+</div>
+</body>
+</html>

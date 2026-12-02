@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Blanking Die Assembly in 3D — Take a Stamping Die Apart Step by Step</title>
+<meta name="description" content="Interactive exploded view of a blanking die set: die shoes, guide posts and bushings, backing plate, punch retainer, punch, spring stripper and die block. Disassemble and reassemble it step by step.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect width='40' height='40' rx='8' fill='%23F5C100'/><rect x='8' y='8' width='24' height='6' fill='%23000'/><rect x='12' y='16' width='16' height='3' fill='%23000'/><rect x='9' y='22' width='22' height='10' fill='%23000'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/viz.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="logo" href="./" aria-label="3D press models home"><svg width="18" height="18" viewBox="0 0 40 40"><rect x="4" y="4" width="32" height="8" rx="2"/><rect x="8" y="14" width="24" height="3" rx="1.5"/><rect x="6" y="20" width="28" height="14" rx="2"/></svg></a>
+    <div><h1>Die assembly</h1><div class="sub">Blanking die set, taken apart the way a die maker would · model 3 of 4</div></div>
+    <nav aria-label="Press models">
+      <a href="./">Overview</a><a href="anatomy.html">1 · Anatomy</a><a href="physics.html">2 · Physics</a><a href="assembly.html" aria-current="page">3 · Die assembly</a><a href="line.html">4 · Line</a><a href="../">Calculator</a>
+    </nav>
+  </header>
+
+  <main class="viewport">
+    <canvas id="c" aria-label="3D exploded view of a blanking die set. Drag to orbit, click a part for details." tabindex="0"></canvas>
+    <div class="labels" id="labels"></div>
+    <div class="hud"><span class="chip" id="hChip">Step<b id="hStep">Assembled</b></span></div>
+    <div class="loader" id="loader">Loading die set…</div>
+  </main>
+
+  <aside class="panel">
+    <section class="card">
+      <h2>Take it apart <span class="aside">or put it back together</span></h2>
+      <div class="row">
+        <button class="btn" id="prev" aria-label="Previous step">◂ Step</button>
+        <button class="btn primary" id="all">Disassemble</button>
+        <button class="btn" id="next" aria-label="Next step">Step ▸</button>
+      </div>
+      <div class="ctl"><label for="ex">Exploded</label><output id="exV">0%</output><input id="ex" type="range" min="0" max="1000" value="0"></div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="cycle" aria-pressed="false">Stroke the die</button>
+        <button class="btn" id="lbl" aria-pressed="true">Labels</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Disassembly sequence</h2>
+      <ol class="steps" id="steps"></ol>
+    </section>
+
+    <section class="card" id="infoCard">
+      <h2 id="infoTitle">Pick a part</h2>
+      <p id="infoText">Click a part or its label. <b>Stroke the die</b> (when assembled) shows the stripper landing on the strip before the punch cuts.</p>
+      <div class="row" id="actions" style="margin-top:10px"></div>
+    </section>
+
+    <section class="card">
+      <h2>Why this order</h2>
+      <p>Fasteners first, then the upper half comes off the guide posts as one unit in the shop; here it is opened further so every plate shows. Cutting parts (punch, die block) come out last and are handled one at a time: their edges chip if they touch.</p>
+      <p>Reassembly is the reverse. The dowels, not the screws, set the position, so a sharpened die block goes back exactly where it was. Shut height is measured after assembly and the press is set to it.</p>
+    </section>
+
+    <p class="foot">Illustrative single-station blanking die (punch Ø220 mm, shut height 350 mm). Production dies are often progressive or compound and add pilots, lifters and sensors. <a href="RESEARCH.ru.md">Research notes</a> · Exploded-view tooling adapted from <a href="https://github.com/Moh4696/open-3d-skills">open-3d-skills</a> (MIT).</p>
+  </aside>
+</div>
+
+<script type="module">
+import { createStage, THREE, $ } from "./lib/stage.js";
+import { buildDieSet, DIE } from "./lib/die-set.js";
+import { Exploder, Labels, Picker } from "./lib/explode.js";
+
+const ROOT_Y = 0.45;
+const S = createStage($("c"), { target: [0, ROOT_Y + 0.42, 0], dir: [0.7, 0.42, 1], fov: 32, floorSize: 8 });
+S.view.radius = 0.95; S.fit(0.95);
+S.key.shadow.camera.top = 3;
+S.key.shadow.camera.updateProjectionMatrix();
+
+const die = buildDieSet({ punchR: 0.11, stripT: 0.002, withStrip: true });
+const root = new THREE.Group();
+root.position.y = ROOT_Y;
+const P = die.parts;
+root.add(...Object.values(P));
+S.scene.add(root);
+// the die sits on two parallels on the bench, leaving room below for the screws that come out downwards
+for (const z of [-0.27, 0.27]) {
+  const par = new THREE.Mesh(new THREE.BoxGeometry(1.0, ROOT_Y, 0.06), new THREE.MeshPhysicalMaterial({ color: "#2b2f34", roughness: 0.6, metalness: 0.4 }));
+  par.position.set(0, ROOT_Y / 2, z); par.castShadow = par.receiveShadow = true;
+  S.scene.add(par);
+}
+
+// disassembly plan: [stage, part keys, explode offset, step text]
+const PLAN = [
+  [0, ["strip"], [1.3, 0.04, 0], "Slide the strip out", "Run the last part through, cut the strip and pull the skeleton out of the die."],
+  [1, ["upperFasteners", "lowerFasteners"], null, "Undo screws and stripper bolts", "Retainer screws and stripper bolts come out of the top; die-block screws and dowels out of the bottom of the lower shoe."],
+  [2, ["upperShoe"], [0, 0.84, 0], "Lift the upper shoe off the posts", "In the shop the whole upper half lifts off the guide posts with a crane. Here the shoe goes first so the plates under it show."],
+  [3, ["bushings", "backing"], null, "Bushings and backing plate", "Guide bushings press out of the shoe only when worn. The hardened backing plate lifts off the punch head."],
+  [4, ["retainer"], [0, 0.59, 0], "Remove the punch retainer", "The retainer is dowelled to the shoe. With it off, the punch is free."],
+  [5, ["punch", "springs"], null, "Pull the punch, lift out the springs", "The punch goes to the grinder: a few tenths of a millimetre off the face restores a sharp edge. Die springs are checked for free length."],
+  [6, ["stripper"], [0, 0.2455, 0], "Lift off the stripper plate", "The stripper's hole is a close slip fit on the punch; it guides small punches as well as stripping."],
+  [7, ["dieBlock"], [0, 0.14, 0], "Lift the die block off the lower shoe", "Tap the die block off its dowels. It is sharpened like the punch, and the height lost is made up with shims. Guide posts stay pressed in the shoe."],
+];
+const OFF = { upperFasteners: [0, 1.15, 0], lowerFasteners: [0, -0.33, 0], bushings: [0, 0.715, 0], backing: [0, 0.6675, 0], punch: [0, 0.464, 0], springs: [0, 0.324, 0] };
+for (const [stage, keys, off] of PLAN) for (const k of keys) Object.assign(P[k].userData, { stage, explode: off || OFF[k] });
+for (const k of ["lowerShoe", "pins"]) Object.assign(P[k].userData, { stage: 7, explode: [0, 0, 0] });
+
+const parts = Object.values(P);
+const ex = new Exploder(root, { parts, overlap: 0.15 });
+const L = new Labels($("labels"), S.camera, $("c"), { onClick: (p) => picker.setPart(p) });
+const A = {
+  strip: [0.0, DIE.dieTop + 0.002, -0.55], lowerFasteners: [0.22, -0.02, 0.17], lowerShoe: [-0.47, 0.06, 0.32], dieBlock: [0.28, 0.13, 0.2],
+  pins: [0.4, 0.4, 0.24], upperFasteners: [-0.2, DIE.SHUT + 0.02, -0.14], upperShoe: [0.47, 0.33, 0.32], bushings: [-0.4, 0.29, 0.28],
+  backing: [-0.25, 0.262, 0.2], retainer: [0.25, 0.24, 0.2], punch: [-0.11, 0.2, 0.02], springs: [0.2, 0.2, 0.158], stripper: [-0.25, 0.16, 0.2],
+};
+for (const [k, a] of Object.entries(A)) L.add(P[k], P[k].userData.label, { anchor: a, note: P[k].userData.note });
+
+// per-part buttons: pull one part out on its own, isolate it, spin it to inspect
+const solo = new Map(), spin = new Set();
+let selected = null, only = null;
+function renderActions() {
+  const box = $("actions"); box.innerHTML = "";
+  if (!selected) return;
+  const p = selected, s = solo.get(p), off = p.userData.explode || [0, 0, 0];
+  const btn = (label, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.textContent = label; b.onclick = () => { fn(); renderActions(); }; box.appendChild(b); };
+  if (Math.hypot(...off) > 1e-6) btn(s && s.target ? "Install it" : "Remove just this part", () => solo.set(p, { k: s ? s.k : 0, target: s && s.target ? 0 : 1 }));
+  btn(only === p ? "Show all parts" : "Show only this", () => { only = only === p ? null : p; for (const q of parts) q.visible = !only || q === only; });
+  btn(spin.has(p) ? "Stop turning" : "Turn it to inspect", () => { if (spin.has(p)) { spin.delete(p); p.rotation.y = 0; } else spin.add(p); });
+}
+function showInfo(p) {
+  selected = p;
+  renderActions();
+  L.setFocus(p);
+  if (!p) { $("infoTitle").textContent = "Pick a part"; $("infoText").textContent = "Click a part or its label."; return; }
+  $("infoTitle").textContent = p.userData.label;
+  $("infoText").textContent = p.userData.desc;
+}
+const picker = new Picker($("c"), S.camera, parts, { onPick: showInfo });
+
+// ── steps UI ──
+const stepEls = PLAN.map(([, , , title, text], i) => {
+  const li = document.createElement("li");
+  li.innerHTML = `<button type="button"><span><b style="font-weight:600"></b><br><small style="color:var(--dim)"></small></span></button>`;
+  li.querySelector("b").textContent = title;
+  li.querySelector("small").textContent = text;
+  li.querySelector("button").onclick = () => goStep(i + 1);
+  $("steps").appendChild(li);
+  return li;
+});
+// step n (0..PLAN.length): n stages fully done
+const stepT = (n) => (n <= 0 ? 0 : n >= PLAN.length ? 1 : ex.stageRange(n - 1)[1]);
+let target = 0;
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function goStep(n) { n = Math.max(0, Math.min(PLAN.length, n)); target = stepT(n); stopCycle(); if (reduce) ex.set(target); }
+const curStep = () => { let n = 0; for (let i = 1; i <= PLAN.length; i++) if (ex.t >= stepT(i) - 1e-3) n = i; return n; };
+$("next").onclick = () => goStep(curStep() + 1);
+$("prev").onclick = () => goStep(curStep() - (Math.abs(ex.t - stepT(curStep())) < 1e-3 ? 1 : 0));
+$("all").onclick = () => { target = target > 0.5 ? 0 : 1; stopCycle(); if (reduce) ex.set(target); };
+$("ex").oninput = (e) => { target = e.target.value / 1000; stopCycle(); ex.set(target); };
+$("lbl").onclick = () => { const on = $("lbl").getAttribute("aria-pressed") !== "true"; $("lbl").setAttribute("aria-pressed", on); $("labels").style.display = on ? "" : "none"; };
+
+// stroke the assembled die: upper half rises 60 mm and comes back
+let cycle = null;
+function stopCycle() { cycle = null; $("cycle").setAttribute("aria-pressed", "false"); }
+$("cycle").onclick = () => {
+  if (cycle) { stopCycle(); return; }
+  target = 0;
+  cycle = { a: 0 };
+  $("cycle").setAttribute("aria-pressed", "true");
+};
+const UPPER = parts.filter((p) => p.userData.half === "upper");
+
+S.onTick((dt) => {
+  if (!ex.easeTo(target, dt, 3.2)) ex.set(ex.t);   // re-seat parts every frame (the stroke moves them)
+  for (const [p, s] of solo) {
+    s.k += Math.sign(s.target - s.k) * Math.min(Math.abs(s.target - s.k), dt * 1.4);
+    const e = s.k * s.k * (3 - 2 * s.k), o = p.userData.explode;
+    p.position.x += o[0] * e; p.position.y += o[1] * e; p.position.z += o[2] * e;
+  }
+  for (const p of spin) p.rotation.y += dt * 0.9;
+  let gap = 0;
+  if (cycle && ex.t < 1e-3) {
+    cycle.a += dt * 1.6;
+    gap = 0.03 * (1 + Math.cos(cycle.a));   // 0..60 mm above shut
+    for (const p of UPPER) p.position.y += gap;
+  }
+  die.poseStripper(gap);
+  if (!S.view.userMoved) { S.controls.target.y = ROOT_Y + 0.42 + ex.t * 0.5; S.fit(0.95 + ex.t * 0.55); }
+  const n = curStep();
+  stepEls.forEach((li, i) => { li.classList.toggle("done", i < n); li.classList.toggle("cur", i === n && ex.t > 1e-3 && ex.t < 0.999); });
+  $("hStep").textContent = ex.t < 1e-3 ? (cycle ? "Stroking" : "Assembled") : ex.t > 0.999 ? "Fully apart" : `${n} of ${PLAN.length} done`;
+  $("exV").textContent = Math.round(ex.t * 100) + "%";
+  if (document.activeElement !== $("ex")) $("ex").value = Math.round(ex.t * 1000);
+  $("all").textContent = target > 0.5 ? "Reassemble" : "Disassemble";
+});
+S.afterRender(() => L.update());
+
+const q = new URLSearchParams(location.search);
+if (q.has("explode")) { target = +q.get("explode"); ex.set(target); }
+window.__viz = { S, parts };
+$("loader").remove();
+</script>
+</body>
+</html>

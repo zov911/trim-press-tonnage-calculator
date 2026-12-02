@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coil-Fed Stamping Line in 3D — Decoiler, Straightener, Servo Feed, Progressive Die</title>
+<meta name="description" content="Interactive 3D stamping line: the coil unwinds, straightener rolls flatten it, a loop buffers it, a servo feeder indexes it into a 4-station progressive die, parts ride a conveyor and the skeleton is chopped to scrap.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect width='40' height='40' rx='8' fill='%23F5C100'/><rect x='8' y='8' width='24' height='6' fill='%23000'/><rect x='12' y='16' width='16' height='3' fill='%23000'/><rect x='9' y='22' width='22' height='10' fill='%23000'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/viz.css">
+<style>
+:root{--panel:380px}
+.stations{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.stations button{text-align:left;background:var(--bg2);border:1.5px solid var(--border);border-radius:8px;padding:6px 8px;cursor:pointer;font-size:12px;line-height:1.3}
+.stations button small{display:block;color:var(--dim);font-size:10.5px}
+.stations button:hover,.stations button[aria-pressed="true"]{border-color:var(--yellow)}
+#actions:empty{display:none}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="logo" href="./" aria-label="3D press models home"><svg width="18" height="18" viewBox="0 0 40 40"><rect x="4" y="4" width="32" height="8" rx="2"/><rect x="8" y="14" width="24" height="3" rx="1.5"/><rect x="6" y="20" width="28" height="14" rx="2"/></svg></a>
+    <div><h1>Stamping line</h1><div class="sub">Coil to finished parts, on the flow · model 4 of 4</div></div>
+    <nav aria-label="Press models">
+      <a href="./">Overview</a><a href="anatomy.html">1 · Anatomy</a><a href="physics.html">2 · Physics</a><a href="assembly.html">3 · Die assembly</a><a href="line.html" aria-current="page">4 · Line</a><a href="../">Calculator</a>
+    </nav>
+  </header>
+
+  <main class="viewport">
+    <canvas id="c" aria-label="3D coil-fed stamping line. Drag to orbit, click a machine for details and actions." tabindex="0"></canvas>
+    <div class="labels" id="labels"></div>
+    <div class="hud" aria-live="off">
+      <span class="chip ok">Good parts<b id="hParts">0</b></span>
+      <span class="chip">Rate<b id="hRate">0/min</b></span>
+      <span class="chip">Strip<b id="hSpeed">0 m/min</b></span>
+      <span class="chip" id="hLoopChip">Loop<b id="hLoop">50%</b></span>
+      <span class="chip">Coil left<b id="hCoil">100%</b></span>
+    </div>
+    <div class="loader" id="loader">Building the line…</div>
+  </main>
+
+  <aside class="panel">
+    <section class="card">
+      <h2>Line <span class="aside" id="slowLbl">shown at 1/3 speed</span></h2>
+      <div class="row">
+        <button class="btn primary" id="run">Stop line</button>
+        <button class="btn" id="home">Overview camera</button>
+        <button class="btn" id="lbl" aria-pressed="true">Labels</button>
+      </div>
+      <div class="row" style="margin-top:8px" role="group" aria-label="Animation speed">
+        <button class="btn" data-slow="1">Real time</button>
+        <button class="btn" data-slow="3" aria-pressed="true">1/3</button>
+        <button class="btn" data-slow="10">1/10</button>
+      </div>
+      <div class="ctl"><label for="spm">Press speed</label><output id="spmV">40 SPM</output><input id="spm" type="range" min="10" max="80" value="40"></div>
+    </section>
+
+    <section class="card">
+      <h2>Machines <span class="aside">click one, or click it in 3D</span></h2>
+      <div class="stations" id="stations"></div>
+    </section>
+
+    <section class="card" id="infoCard">
+      <h2 id="infoTitle">Pick a machine</h2>
+      <p id="infoText">Each machine has its own actions: change the coil, open the straightener rolls, jog the feeder, hit once, open the die, stop the conveyor, chop the scrap.</p>
+      <div class="row" id="actions" style="margin-top:10px"></div>
+    </section>
+
+    <section class="card">
+      <h2>How the flow works</h2>
+      <p><b>Continuous upstream, stop-and-go downstream.</b> The decoiler and straightener run steadily. The servo feeder moves the strip one pitch in short bursts while the slide is up. The loop between them soaks up the difference; a sensor speeds up or slows the straightener to keep it at half depth.</p>
+      <p><b>One part per stroke.</b> Four stations work on four different pitches at once: pilot holes, dome, centre hole, blank. Every stroke the finished part drops through the die and the chute onto the conveyor.</p>
+      <p><b>Scrap.</b> The skeleton left after blanking is cut every two pitches and slides into the scrap bin.</p>
+    </section>
+    <p class="foot">Illustrative line: 200 mm wide, 2 mm strip, 130 mm pitch, Ø120 mm domed part. Real lines add a coil car, threading tables, lubrication, die sensors and a press-to-feeder signal. <a href="RESEARCH.ru.md">Research notes</a> · Built by <a href="https://zov911.com">zov911</a>.</p>
+  </aside>
+</div>
+
+<script type="module">
+import { createStage, THREE, $, mat, mesh, part, xCyl } from "./lib/stage.js";
+import { buildPress, PG } from "./lib/press-model.js";
+import { DIE } from "./lib/die-set.js";
+import { buildProgressiveDie, PROG } from "./lib/progressive-die.js";
+import { Labels, Picker } from "./lib/explode.js";
+
+const HOME = { target: [-0.8, 1.0, 0], radius: 5.4 };
+const S = createStage($("c"), { target: HOME.target, dir: [0.32, 0.42, 1], floorSize: 16 });
+S.view.radius = HOME.radius; S.fit(HOME.radius);
+Object.assign(S.key.shadow.camera, { left: -8, right: 7, top: 6, bottom: -6 });
+S.key.position.set(2, 9, 6);
+S.key.shadow.mapSize.set(2048, 2048);
+S.key.shadow.camera.updateProjectionMatrix();
+
+const T = 0.002, W = PROG.stripW, PL = PG.bolsterTop + DIE.dieTop;   // strip thickness, width, pass line (1.26 m)
+const stations = {};
+const add = (name, g, data) => { g.name = name; Object.assign(g.userData, data); S.scene.add(g); stations[name] = g; return g; };
+
+// ── strip texture: brushed steel with a faint mark every 0.25 m so motion reads ──
+function stripTexture() {
+  const c = document.createElement("canvas"); c.width = 256; c.height = 64;
+  const g = c.getContext("2d");
+  g.fillStyle = "#b4bcc5"; g.fillRect(0, 0, 256, 64);
+  for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? "255,255,255" : "60,70,80"},${Math.random() * 0.08})`; g.fillRect(Math.random() * 256, Math.random() * 64, 30 + Math.random() * 80, 1); }
+  g.fillStyle = "rgba(40,50,60,.35)"; g.fillRect(0, 0, 3, 64);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+const TEX_LEN = 0.25;
+const texUp = stripTexture(), texDown = texUp.clone();
+const stripMatUp = mat("sheet", { map: texUp, side: THREE.DoubleSide, metalness: 0.75, roughness: 0.38 });
+const stripMatDown = mat("sheet", { map: texDown, metalness: 0.75, roughness: 0.38 });
+const partMat = mat("sheet", { color: "#c9d0d8", metalness: 0.85, roughness: 0.3 });
+const holeMat = new THREE.MeshBasicMaterial({ color: "#060606" });
+
+// ribbon: a flat strip of width W along a path in the XY plane; u along the length in metres
+function makeRibbon(n, material) {
+  const pos = new Float32Array(n * 2 * 3), uv = new Float32Array(n * 2 * 2), idx = [];
+  for (let i = 0; i < n - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  const m = new THREE.Mesh(geo, material); m.castShadow = m.receiveShadow = true;
+  m.update = (pts) => {
+    let s = 0;
+    for (let i = 0; i < n; i++) {
+      const [x, y] = pts[i];
+      if (i) s += Math.hypot(x - pts[i - 1][0], y - pts[i - 1][1]);
+      pos.set([x, y, -W / 2, x, y, W / 2], i * 6);
+      uv.set([s / TEX_LEN, 0, s / TEX_LEN, 1], i * 4);
+    }
+    geo.attributes.position.needsUpdate = geo.attributes.uv.needsUpdate = true;
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+  };
+  return m;
+}
+
+// ── 1 Decoiler ──
+const COIL = { x: -6.0, y: 1.05, rIn: 0.3, rOut0: 0.75, len0: 0 };
+COIL.len0 = (Math.PI * (COIL.rOut0 ** 2 - COIL.rIn ** 2)) / T;
+function coilTexture() {
+  const c = document.createElement("canvas"); c.width = c.height = 512;
+  const g = c.getContext("2d");
+  g.fillStyle = "#9aa3ad"; g.fillRect(0, 0, 512, 512);
+  for (let r = 60; r < 256; r += 2.2) { g.strokeStyle = `rgba(40,48,56,${0.15 + Math.random() * 0.2})`; g.lineWidth = 0.8; g.beginPath(); g.arc(256, 256, r, 0, 7); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const coilMat = mat("sheet", { map: coilTexture(), metalness: 0.7, roughness: 0.4 });
+const coilSpin = new THREE.Group(); coilSpin.position.set(COIL.x, COIL.y, 0);
+let coilMesh = null, coilR = COIL.rOut0;
+function buildCoil(r) {
+  if (coilMesh) { coilSpin.remove(coilMesh); coilMesh.geometry.dispose(); }
+  const s = new THREE.Shape(); s.absarc(0, 0, r, 0, Math.PI * 2, false);
+  const h = new THREE.Path(); h.absarc(0, 0, COIL.rIn, 0, Math.PI * 2, true); s.holes.push(h);
+  const g = new THREE.ExtrudeGeometry(s, { depth: W, bevelEnabled: false, curveSegments: 72 });
+  g.translate(0, 0, -W / 2);
+  coilMesh = mesh(g, coilMat); coilSpin.add(coilMesh); coilR = r;
+}
+coilMat.map.repeat.set(1 / 1.5, 1 / 1.5);   // cap UVs are shape coords in metres: map -0.75..0.75 onto the texture
+coilMat.map.offset.set(0.5, 0.5);
+buildCoil(COIL.rOut0);
+coilSpin.add(mesh(xCyl(COIL.rIn - 0.01, 0.5).rotateY(Math.PI / 2), mat("steel")));
+for (let i = 0; i < 4; i++) coilSpin.add(mesh(new THREE.BoxGeometry(0.06, 0.5, 0.06).rotateX(Math.PI / 2), mat("accent"), { pos: [Math.cos(i * Math.PI / 2) * (COIL.rIn - 0.03), Math.sin(i * Math.PI / 2) * (COIL.rIn - 0.03), 0] }));
+const coilSlide = new THREE.Group(); coilSlide.add(coilSpin);
+const decoiler = add("decoiler", part("decoiler", coilSlide,
+  mesh(new THREE.BoxGeometry(0.5, COIL.y, 0.4), mat("frame"), { pos: [COIL.x, COIL.y / 2, -0.55] }),
+  mesh(xCyl(0.08, 0.5).rotateY(Math.PI / 2), mat("darkSteel"), { pos: [COIL.x, COIL.y, -0.3] }),
+  mesh(new THREE.BoxGeometry(1.1, 0.08, 1.0), mat("darkSteel"), { pos: [COIL.x, 0.04, -0.2] })), {
+  label: "Decoiler", note: "pays out the coil",
+  desc: "An expanding mandrel grips the coil from inside and a motor (or a drag brake) pays the strip out. A 5-tonne steel coil holds hundreds of metres of strip; the mandrel speed follows the loop sensor.",
+});
+
+// ── 2 Straightener (7 rolls) ──
+const ST = { x0: -4.3, x1: -3.5, r: 0.05 };
+const lowerRolls = [], upperRolls = [];
+const upperBank = new THREE.Group();
+const straightener = add("straightener", part("straightener",
+  mesh(new THREE.BoxGeometry(0.9, PL - 0.2, 0.5), mat("frame"), { pos: [(ST.x0 + ST.x1) / 2, (PL - 0.2) / 2, 0] }),
+  ...[-1, 1].map((s) => mesh(new THREE.BoxGeometry(0.95, 0.4, 0.04), mat("frame"), { pos: [(ST.x0 + ST.x1) / 2, PL, s * 0.2] })),
+  mesh(new THREE.BoxGeometry(0.95, 0.08, 0.44), mat("accent"), { pos: [(ST.x0 + ST.x1) / 2, PL + 0.22, 0] })), {
+  label: "Straightener", note: "7 rolls flatten coil set",
+  desc: "Strip from a coil keeps its curve (coil set). Staggered rolls bend it back and forth with shrinking amplitude until it lies flat. The upper bank opens to thread a new coil.",
+});
+for (let i = 0; i < 4; i++) { const m = mesh(new THREE.CylinderGeometry(ST.r, ST.r, 0.36, 28).rotateX(Math.PI / 2), mat("steel"), { pos: [ST.x0 + 0.05 + i * 0.233, PL - T / 2 - ST.r, 0] }); lowerRolls.push(m); straightener.add(m); }
+for (let i = 0; i < 3; i++) { const m = mesh(new THREE.CylinderGeometry(ST.r, ST.r, 0.36, 28).rotateX(Math.PI / 2), mat("steel"), { pos: [ST.x0 + 0.166 + i * 0.233, PL + T / 2 + ST.r - 0.004, 0] }); upperRolls.push(m); upperBank.add(m); }
+for (const m of [...lowerRolls, ...upperRolls]) m.add(mesh(new THREE.BoxGeometry(0.012, ST.r * 1.6, 0.37), mat("darkSteel"), { shadow: false }));
+straightener.add(upperBank);
+
+// ── 3 Loop pit + sensor ──
+const LOOP = { x0: ST.x1 + 0.05, x1: -1.5 };
+const loop = add("loop", part("loop",
+  mesh(new THREE.BoxGeometry(LOOP.x1 - LOOP.x0 - 0.1, 0.02, 0.7), mat("darkSteel", { color: "#2a2d31" }), { pos: [(LOOP.x0 + LOOP.x1) / 2, 0.01, 0] }),
+  mesh(new THREE.BoxGeometry(0.05, 1.0, 0.05), mat("darkSteel"), { pos: [(LOOP.x0 + LOOP.x1) / 2, 0.5, 0.45] }),
+  mesh(new THREE.BoxGeometry(0.1, 0.06, 0.12), mat("red"), { pos: [(LOOP.x0 + LOOP.x1) / 2, 1.0, 0.4] })), {
+  label: "Loop + sensor", note: "buffer between steady and stop-go",
+  desc: "The strip hangs in a free loop. An ultrasonic sensor reads its depth: too deep and the straightener slows, too shallow and it speeds up. Without the loop the stop-go feeder would jerk the whole coil every stroke.",
+});
+const sensorBeam = mesh(new THREE.CylinderGeometry(0.004, 0.004, 1, 6), new THREE.MeshBasicMaterial({ color: "#ff5a3d", transparent: true, opacity: 0.5 }), { shadow: false });
+loop.add(sensorBeam);
+
+// ── 4 Servo feeder ──
+const FEED = { x: -1.05, r: 0.06 };
+const feedRolls = [];
+const feedTop = new THREE.Group();
+const feeder = add("feeder", part("feeder",
+  mesh(new THREE.BoxGeometry(0.4, PL - 0.12, 0.5), mat("frame"), { pos: [FEED.x, (PL - 0.12) / 2, 0] }),
+  mesh(xCyl(0.11, 0.25).rotateY(Math.PI / 2), mat("motor"), { pos: [FEED.x, PL - FEED.r, -0.42] }),
+  ...[-1, 1].map((s) => mesh(new THREE.BoxGeometry(0.3, 0.32, 0.03), mat("frame"), { pos: [FEED.x, PL, s * 0.2] }))), {
+  label: "Servo feeder", note: "indexes one pitch per stroke",
+  desc: "Two rolls driven by a servo motor push exactly one pitch (130 mm) while the slide is up, then stop. At the bottom of the stroke the upper roll lifts (pilot release) so the die pilots can pull the strip into final position.",
+});
+for (const s of [-1, 1]) {
+  const m = mesh(new THREE.CylinderGeometry(FEED.r, FEED.r, 0.36, 32).rotateX(Math.PI / 2), mat("steel"), { pos: [FEED.x, PL + s * (T / 2 + FEED.r), 0] });
+  m.add(mesh(new THREE.BoxGeometry(0.014, FEED.r * 1.8, 0.37), mat("darkSteel"), { shadow: false }));
+  feedRolls.push(m);
+  (s > 0 ? feedTop : feeder).add(m);
+}
+feedTop.add(mesh(new THREE.BoxGeometry(0.22, 0.08, 0.3), mat("accent"), { pos: [FEED.x, PL + 0.16, 0] }));
+feeder.add(feedTop);
+
+// ── 5 Press + progressive die (press turned so its front-to-back axis is the line) ──
+const press = buildPress({ punchR: 0.06 });
+press.root.rotation.y = Math.PI / 2;
+for (const k of ["lowerDie", "upperDie", "lightCurtain"]) press.parts[k].visible = false;
+const prog = buildProgressiveDie({ stripT: T });
+prog.lower.position.y = PG.bolsterTop;
+press.root.add(prog.lower);
+const slidePivot = press.parts.slide.children[0];
+const progUpperMount = new THREE.Group(); progUpperMount.position.y = PG.bolsterTop;
+progUpperMount.add(prog.upper);
+slidePivot.add(progUpperMount);
+// station markers for labels when the die is open
+const stationMarks = PROG.stations.map((z, i) => { const o = new THREE.Object3D(); o.position.set(0.12, DIE.dieTop + 0.004, z); o.visible = false; prog.lower.add(o); return o; });
+// chute through the bed opening (press-local; local z = world x)
+const CH = { z0: -0.05, y0: 0.95, z1: 1.1, y1: 0.36, half: 0.2 };
+CH.ang = Math.atan2(CH.y0 - CH.y1, CH.z1 - CH.z0);
+const chuteY = (x) => CH.y0 - (x - CH.z0) * Math.tan(CH.ang);
+{
+  const len = Math.hypot(CH.z1 - CH.z0, CH.y0 - CH.y1);
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.BoxGeometry(CH.half * 2, 0.012, len), mat("steel", { roughness: 0.25 }), { pos: [0, -0.006, 0] }));
+  for (const s of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.012, 0.05, len), mat("darkSteel"), { pos: [s * (CH.half + 0.006), 0.02, 0] }));
+  g.position.set(0, (CH.y0 + CH.y1) / 2, (CH.z0 + CH.z1) / 2);
+  g.rotation.x = CH.ang;
+  press.root.add(g);
+}
+add("press", press.root, {
+  label: "Press (200 t)", note: "one hit = one part",
+  desc: "The same straight-side mechanical press as model 1, turned so the strip runs front to back through it. On a line it runs continuous: the clutch stays engaged and the feeder is synchronised to the crank angle.",
+});
+Object.assign(prog.lower.userData, { lineKey: "die" });
+stations.die = prog.lower;
+prog.lower.userData.label = "Progressive die"; prog.lower.userData.note = "pierce · form · pierce · blank";
+
+// ── 6 Conveyor ──
+const CV = { x0: CH.z1 - 0.02, x1: 4.3, y: 0.36, half: 0.22 };
+const beltTex = (() => {
+  const c = document.createElement("canvas"); c.width = 128; c.height = 32;
+  const g = c.getContext("2d"); g.fillStyle = "#1d1f22"; g.fillRect(0, 0, 128, 32);
+  g.fillStyle = "#2c3035"; for (let i = 0; i < 128; i += 16) g.fillRect(i, 0, 6, 32);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set((CV.x1 - CV.x0) / 0.2, 1); return t;
+})();
+const beltMat = mat("rubber", { map: beltTex, color: "#ffffff" });
+const cvRollers = [];
+const conveyor = add("conveyor", part("conveyor",
+  mesh(new THREE.BoxGeometry(CV.x1 - CV.x0, 0.03, CV.half * 2), beltMat, { pos: [(CV.x0 + CV.x1) / 2, CV.y - 0.015, 0] }),
+  ...[-1, 1].map((s) => mesh(new THREE.BoxGeometry(CV.x1 - CV.x0 + 0.1, 0.08, 0.03), mat("accent"), { pos: [(CV.x0 + CV.x1) / 2, CV.y - 0.03, s * (CV.half + 0.03)] })),
+  ...[CV.x0 + 0.2, (CV.x0 + CV.x1) / 2, CV.x1 - 0.2].flatMap((x) => [-1, 1].map((s) => mesh(new THREE.BoxGeometry(0.04, CV.y - 0.04, 0.04), mat("darkSteel"), { pos: [x, (CV.y - 0.04) / 2, s * (CV.half + 0.03)] })))), {
+  label: "Part conveyor", note: "carries parts to the bin",
+  desc: "Finished parts drop through the die, slide down the chute under the bed and ride the belt out. On a real line a camera or a counter checks each one here.",
+});
+for (const x of [CV.x0, CV.x1]) { const r = mesh(xCyl(0.035, CV.half * 2).rotateY(Math.PI / 2), mat("steel"), { pos: [x, CV.y - 0.035, 0] }); cvRollers.push(r); conveyor.add(r); }
+
+// ── 7 Part bin, scrap chopper, scrap bin ──
+function bin(name, x, z, w, d, label, note, desc) {
+  const g = part(name);
+  const m1 = mat("frame", { color: "#3a3f46" });
+  g.add(mesh(new THREE.BoxGeometry(w + 0.04, 0.04, d + 0.04), m1, { pos: [x, 0.04, z] }));
+  for (const s of [-1, 1]) {
+    g.add(mesh(new THREE.BoxGeometry(0.02, 0.36, d), m1, { pos: [x + s * (w / 2 + 0.01), 0.22, z] }));
+    g.add(mesh(new THREE.BoxGeometry(w, 0.36, 0.02), m1, { pos: [x, 0.22, z + s * (d / 2 + 0.01)] }));
+  }
+  return add(name, g, { label, note, desc });
+}
+const PB = { x0: 4.4, x1: 5.0, z: 0, d: 0.7, floor: 0.06 };
+bin("partBin", (PB.x0 + PB.x1) / 2, PB.z, PB.x1 - PB.x0, PB.d, "Part bin", "finished parts", "Parts pile up here. A full bin is swapped by a forklift; a counter on the conveyor tells the operator when.");
+const SB = { x: 2.0, z: -1.0, w: 0.6, d: 0.5, floor: 0.06 };
+bin("scrapBin", SB.x, SB.z, SB.w, SB.d, "Scrap bin", "chopped skeleton", "The skeleton is chopped into short pieces so it packs densely and goes back to the steel mill. Scrap is often 30 to 50 % of the coil weight on round parts.");
+const CHOP = { x: 1.75 };
+const blade = mesh(new THREE.BoxGeometry(0.03, 0.12, 0.3), mat("toolSteel"), { pos: [CHOP.x, PL + 0.1, 0] });
+const chopper = add("chopper", part("chopper",
+  ...[-1, 1].map((s) => mesh(new THREE.BoxGeometry(0.06, PL + 0.4, 0.06), mat("frame"), { pos: [CHOP.x, (PL + 0.4) / 2, s * 0.32] })),
+  mesh(new THREE.BoxGeometry(0.2, 0.12, 0.7), mat("accent"), { pos: [CHOP.x, PL + 0.4, 0] }),
+  mesh(new THREE.BoxGeometry(0.12, 0.06, 0.5), mat("darkSteel"), { pos: [CHOP.x - 0.02, PL - 0.031, 0] }),
+  blade,
+  // scrap chute to the side, over the conveyor
+  (() => { const g = mesh(new THREE.BoxGeometry(0.34, 0.01, 1.0), mat("steel"), {}); g.position.set(SB.x - 0.08, (PL - 0.1 + 0.5) / 2, -0.45); g.rotation.x = -Math.atan2(PL - 0.6, 1.0); return g; })()), {
+  label: "Scrap chopper", note: "cuts the skeleton",
+  desc: "A shear driven off the press (or its own cylinder) cuts the skeleton every two strokes. The pieces slide sideways into the scrap bin, clear of the parts conveyor.",
+});
+
+// ── strip geometry ──
+const upRibbon = makeRibbon(110, stripMatUp);
+S.scene.add(upRibbon);
+const FEED_START = LOOP.x1 - 0.05, STRIP_END = CHOP.x;
+const downStrip = mesh(new THREE.BoxGeometry(STRIP_END - FEED_START, T, W), stripMatDown, { pos: [(FEED_START + STRIP_END) / 2, PL + T / 2, 0] });
+S.scene.add(downStrip);
+texDown.repeat.set((STRIP_END - FEED_START) / TEX_LEN, 1);
+
+// ── features on the strip (they ride along with the feed) ──
+const G = {
+  pilot: new THREE.CylinderGeometry(PROG.pilotR, PROG.pilotR, 0.0008, 20),
+  hole: new THREE.CylinderGeometry(PROG.holeR, PROG.holeR, 0.0008, 20),
+  blankHole: new THREE.CylinderGeometry(PROG.partR, PROG.partR, 0.0008, 40),
+  dome: new THREE.SphereGeometry(PROG.domeR, 28, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, PROG.domeH / PROG.domeR, 1),
+  disc: new THREE.CylinderGeometry(PROG.partR, PROG.partR, T, 40),
+};
+const TOP = PL + T + 0.0005;
+const features = [];   // { obj, x0, fed0, kind }
+function addFeature(kind, x, obj) { obj.position.x = x; S.scene.add(obj); features.push({ obj, x0: x, fed0: fed, kind }); return obj; }
+const decal = (geo, y = TOP, z = 0) => { const m = new THREE.Mesh(geo, holeMat); m.position.set(0, y, z); return m; };
+
+// ── finished parts and scrap pieces ──
+const parts = [], scraps = [];
+function makePart(withDome, withHole) {
+  const g = new THREE.Group();
+  const d = new THREE.Mesh(G.disc, partMat); d.castShadow = d.receiveShadow = true; g.add(d);
+  if (withDome) { const m = new THREE.Mesh(G.dome, partMat); m.position.y = T / 2; m.castShadow = true; g.add(m); }
+  if (withHole) { const h = new THREE.Mesh(G.hole, holeMat); h.position.y = T / 2 + PROG.domeH + 0.0006; g.add(h); }
+  return g;
+}
+
+// ── line state ──
+const L = {
+  running: true, slow: 3, spm: 40, theta: 0, phi: 0, jog: 0, jogTarget: 0, stopAt: null,
+  B: 0.35, paid: 0, coilChange: null, rollsOpen: 0, rollsOpenT: 0, dieOpen: 0, dieOpenT: 0, belt: true,
+  made: 0, good: 0, hits: 0, rateLog: [], chops: 0, chopAnim: 0, simT: 0,
+};
+let fed = 0, prevFed = 0;
+const smooth = (k) => k * k * (3 - 2 * k);
+const feedOf = (theta) => {
+  const c = Math.floor(theta / (2 * Math.PI)), tm = theta - c * 2 * Math.PI;
+  return PROG.pitch * (c + smooth(Math.min(1, tm / (Math.PI * 0.6))));
+};
+const B_TARGET = 0.35, B_MAX = 1.0;
+
+function hit() {
+  L.hits++;
+  const [s1, s2, s3, s4] = PROG.stations;
+  // S4 first: take what reached it off the strip and drop it as a part
+  let dome = null, hole = null;
+  for (let i = features.length - 1; i >= 0; i--) {
+    const f = features[i], x = f.x0 + (fed - f.fed0);
+    if (Math.abs(x - s4) < 0.02 && (f.kind === "dome" || f.kind === "hole")) {
+      if (f.kind === "dome") dome = f; else hole = f;
+      S.scene.remove(f.obj); features.splice(i, 1);
+    }
+  }
+  const p = makePart(!!dome, !!hole);
+  p.position.set(s4, PL + T / 2, 0);
+  S.scene.add(p);
+  parts.push({ g: p, phase: "fall", v: new THREE.Vector3(0, -0.2, 0), spin: (Math.random() - 0.5) * 3 });
+  L.made++; if (dome && hole) { L.good++; L.rateLog.push(L.simT); }
+  if (parts.length > 60) S.scene.remove(parts.shift().g);
+  addFeature("blank", s4, decal(G.blankHole));
+  addFeature("hole", s3, decal(G.hole, TOP + PROG.domeH));
+  { const m = new THREE.Mesh(G.dome, partMat); m.position.y = PL + T; m.castShadow = true; addFeature("dome", s2, m); }
+  { const g = new THREE.Group(); g.add(decal(G.pilot, TOP, -PROG.pilotX), decal(G.pilot, TOP, PROG.pilotX)); addFeature("pilot", s1, g); }
+  if (L.hits % 2 === 0) chop();
+}
+function chop() {
+  L.chopAnim = 1; L.chops++;
+  const g = new THREE.Group();
+  const len = PROG.pitch * 2;
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(len, T, W), partMat); plate.castShadow = true; g.add(plate);
+  for (const dx of [-len / 4, len / 4]) { const h = new THREE.Mesh(G.blankHole, holeMat); h.position.set(dx, T / 2 + 0.0005, 0); g.add(h); }
+  g.position.set(CHOP.x + len / 2 + 0.02, PL + T / 2, 0);
+  S.scene.add(g);
+  const pile = scraps.filter((s) => s.done).length;
+  scraps.push({ g, k: 0, from: g.position.clone(), to: new THREE.Vector3(SB.x + (Math.random() - 0.5) * 0.2, SB.floor + 0.02 + Math.min(pile, 20) * 0.006, SB.z + (Math.random() - 0.5) * 0.15), yaw: (Math.random() - 0.5) * 1.2, done: false });
+  if (scraps.length > 24) S.scene.remove(scraps.shift().g);
+}
+
+function pileHeight(x, z) {
+  let h = PB.floor;
+  for (const p of parts) if (p.phase === "rest" && Math.hypot(p.g.position.x - x, p.g.position.z - z) < PROG.partR * 1.6) h = Math.max(h, p.g.position.y + T / 2 + PROG.domeH * 0.5);
+  return h;
+}
+function stepParts(dt) {
+  const g = 9.81;
+  for (const p of parts) {
+    const q = p.g.position;
+    if (p.phase === "fall" || p.phase === "fly") {
+      p.v.y -= g * dt; q.addScaledVector(p.v, dt);
+      p.g.rotation.y += p.spin * dt;
+      if (p.phase === "fall" && q.x >= CH.z0 && q.x <= CH.z1 && q.y - T / 2 <= chuteY(q.x)) { p.phase = "chute"; p.speed = 0.2; p.g.rotation.z = -CH.ang; }
+      if (p.phase === "fly") {
+        p.g.rotation.z *= 1 - Math.min(1, dt * 4);
+        const inBin = q.x > PB.x0 && q.x < PB.x1 && Math.abs(q.z) < PB.d / 2;
+        if (q.x > PB.x1 - PROG.partR) { q.x = PB.x1 - PROG.partR; p.v.x *= -0.3; }
+        const floor = inBin ? pileHeight(q.x, q.z) : 0;
+        if (q.y - T / 2 <= floor) { q.y = floor + T / 2; p.phase = "rest"; p.g.rotation.set((Math.random() - 0.5) * 0.15, p.g.rotation.y, (Math.random() - 0.5) * 0.15); }
+      }
+    } else if (p.phase === "chute") {
+      p.speed += g * (Math.sin(CH.ang) - 0.15 * Math.cos(CH.ang)) * dt;
+      q.x += p.speed * Math.cos(CH.ang) * dt; q.y = chuteY(q.x) + T / 2;
+      if (q.x > CH.z1) { p.phase = "belt"; q.y = CV.y + T / 2; p.g.rotation.z = 0; }
+    } else if (p.phase === "belt") {
+      if (L.belt) q.x += 0.45 * dt;
+      // parts queue up if the belt is stopped
+      if (q.x > CV.x1) { p.phase = "fly"; p.v.set(0.6, 0.1, (Math.random() - 0.5) * 0.4); }
+    }
+  }
+  for (const s of scraps) {
+    if (s.done) continue;
+    s.k = Math.min(1, s.k + dt / 0.8);
+    const k = s.k;
+    s.g.position.set(s.from.x + (s.to.x - s.from.x) * k, s.from.y + (s.to.y - s.from.y) * k * k, s.from.z + (s.to.z - s.from.z) * smooth(k));
+    s.g.rotation.set(Math.sin(k * Math.PI) * 0.6, s.yaw * k, 0);
+    if (k >= 1) s.done = true;
+  }
+}
+
+// ── per-frame line update ──
+const loopPts = [];
+function updateUpstream() {
+  // coil: radius from what is left, strip leaves over the top toward the straightener
+  const left = Math.max(0, COIL.len0 - L.paid);
+  const r = Math.sqrt(COIL.rIn ** 2 + (left * T) / Math.PI);
+  if (Math.abs(r - coilR) > 0.004) buildCoil(r);
+  const cx = COIL.x, cy = COIL.y + coilSlide.position.y, P = [ST.x0 - 0.05, PL];
+  const dx = P[0] - cx, dy = P[1] - cy, d = Math.hypot(dx, dy);
+  const a = Math.atan2(dy, dx) + Math.acos(Math.min(1, (r + T / 2) / d));
+  const tx = cx + Math.cos(a) * (r + T / 2), ty = cy + Math.sin(a) * (r + T / 2);
+  const pts = [];
+  // a little of the wrap on the coil, then the free span, the straightener, the loop
+  for (let i = 0; i < 12; i++) { const b = a + (11 - i) * 0.05; pts.push([cx + Math.cos(b) * (r + T / 2), cy + Math.sin(b) * (r + T / 2)]); }
+  for (let i = 1; i <= 18; i++) { const k = i / 18; pts.push([tx + (P[0] - tx) * k, ty + (P[1] - ty) * k]); }
+  for (let i = 1; i <= 20; i++) { const k = i / 20; pts.push([P[0] + (LOOP.x0 - P[0]) * k, PL]); }
+  const span = FEED_START - LOOP.x0, dip = Math.min(PL - 0.15, Math.sqrt((3 * span * Math.max(L.B, 0.002)) / 8));
+  for (let i = 1; i <= 60; i++) { const k = i / 60, u = 2 * k - 1; pts.push([LOOP.x0 + span * k, PL - dip * (1 - u * u) ** 1.2]); }
+  upRibbon.update(pts);
+  sensorBeam.position.set((LOOP.x0 + LOOP.x1) / 2, (1.0 + PL - dip) / 2, 0.4);
+  sensorBeam.scale.y = Math.max(0.01, 1.0 - (PL - dip));
+  return dip;
+}
+
+let lastHud = 0;
+S.onTick((dt) => {
+  const sdt = dt / L.slow;
+  L.simT += sdt;
+  const w = (L.spm / 60) * Math.PI * 2;
+  const prevTheta = L.theta;
+  // press: runs while the line runs; single hit / stop at TDC handled by stopAt
+  const pressMoving = (L.running || L.stopAt != null) && !L.coilChange && L.dieOpen < 0.01;
+  if (pressMoving) {
+    L.theta += w * sdt;
+    if (L.stopAt != null && L.theta >= L.stopAt) { L.theta = L.stopAt; L.stopAt = null; }
+  }
+  L.phi += w * sdt;   // flywheel never stops
+  if (Math.floor((L.theta - Math.PI) / (2 * Math.PI)) > Math.floor((prevTheta - Math.PI) / (2 * Math.PI))) hit();
+  // feed = crank-synchronised servo profile + manual jogs
+  L.jog += Math.sign(L.jogTarget - L.jog) * Math.min(Math.abs(L.jogTarget - L.jog), PROG.pitch * 2 * sdt);
+  fed = feedOf(L.theta) + L.jog;
+  const vFeed = (fed - prevFed) / Math.max(sdt, 1e-6);
+  prevFed = fed;
+  // loop control: the straightener follows the loop sensor
+  const vAvg = (PROG.pitch * L.spm) / 60;
+  const upstreamOn = (L.running || L.stopAt != null) && !L.coilChange && L.rollsOpen < 0.5;
+  const vS = upstreamOn ? Math.max(0, Math.min(vAvg * 2.5, vAvg * (1 + 2.5 * (B_TARGET - L.B) / B_TARGET))) : 0;
+  L.B = Math.min(B_MAX, Math.max(0, L.B + (vS - vFeed) * sdt));
+  L.paid += vS * sdt;
+  // rolls, coil, belt, textures
+  coilSpin.rotation.z -= (vS / coilR) * sdt;
+  for (const m of lowerRolls) m.rotation.z -= (vS / ST.r) * sdt;
+  for (const m of upperRolls) m.rotation.z += (vS / ST.r) * sdt;
+  feedRolls[0].rotation.z += (vFeed / FEED.r) * sdt; feedRolls[1].rotation.z -= (vFeed / FEED.r) * sdt;
+  texUp.offset.x = -L.paid / TEX_LEN;
+  texDown.offset.x = -fed / TEX_LEN;
+  if (L.belt) { beltTex.offset.x -= (0.45 / 0.2) * sdt; for (const r of cvRollers) r.rotation.z -= (0.45 / 0.035) * sdt; }
+  // pilot release: feeder top roll lifts near BDC
+  const tm = ((L.theta % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  feedTop.position.y = (tm > Math.PI * 0.8 && tm < Math.PI * 1.25 ? 0.006 : 0);
+  // straightener open/close, die open/close, chopper blade
+  L.rollsOpen += Math.sign(L.rollsOpenT - L.rollsOpen) * Math.min(Math.abs(L.rollsOpenT - L.rollsOpen), sdt * 1.5 * L.slow);
+  upperBank.position.y = smooth(L.rollsOpen) * 0.09;
+  L.dieOpen += Math.sign(L.dieOpenT - L.dieOpen) * Math.min(Math.abs(L.dieOpenT - L.dieOpen), dt * 0.8);
+  progUpperMount.position.y = PG.bolsterTop + smooth(L.dieOpen) * 0.32;
+  for (const m of stationMarks) m.visible = L.dieOpen > 0.6;
+  L.chopAnim = Math.max(0, L.chopAnim - sdt * 6);
+  blade.position.y = PL + 0.1 - Math.sin(L.chopAnim * Math.PI) * 0.1;
+  // coil change: slide the coil off along -z, bring a full one back
+  if (L.coilChange) {
+    const c = L.coilChange; c.t += dt;
+    if (c.t < 1.4) coilSlide.position.z = -smooth(c.t / 1.4) * 1.6;
+    else { if (!c.swapped) { c.swapped = true; L.paid = 0; } coilSlide.position.z = -1.6 * (1 - smooth(Math.min(1, (c.t - 1.4) / 1.4))); }
+    if (c.t > 2.8) { coilSlide.position.z = 0; L.coilChange = null; }
+  }
+  // press pose and die
+  const gap = press.pose(L.theta, L.phi);
+  prog.pose(gap + smooth(L.dieOpen) * 0.32);
+  // move strip features, drop the ones that reach the chopper
+  for (let i = features.length - 1; i >= 0; i--) {
+    const f = features[i], x = f.x0 + (fed - f.fed0);
+    f.obj.position.x = x;
+    if (x > STRIP_END) { S.scene.remove(f.obj); features.splice(i, 1); }
+  }
+  stepParts(sdt);
+  updateUpstream();
+  // hud (5x a second)
+  lastHud += dt;
+  if (lastHud > 0.2) {
+    lastHud = 0;
+    while (L.rateLog.length && L.rateLog[0] < L.simT - 60) L.rateLog.shift();
+    const span = Math.min(60, L.simT);
+    $("hParts").textContent = L.good;
+    $("hRate").textContent = (span > 3 ? Math.round((L.rateLog.length / span) * 60) : 0) + "/min";
+    $("hSpeed").textContent = (Math.abs(vFeed) * 60).toFixed(1) + " m/min";
+    const lp = Math.round((L.B / (2 * B_TARGET)) * 100);
+    $("hLoop").textContent = Math.min(100, lp) + "%";
+    $("hLoopChip").className = "chip " + (lp < 15 ? "bad" : lp > 90 ? "warn" : "ok");
+    $("hCoil").textContent = Math.max(0, Math.round((1 - L.paid / COIL.len0) * 100)) + "%";
+  }
+});
+
+// ── labels, picking, station actions ──
+const labels = new Labels($("labels"), S.camera, $("c"), { onClick: (p) => select(p) });
+const ANCH = {
+  decoiler: [COIL.x, COIL.y + 0.78, 0.1], straightener: [-3.9, PL + 0.27, 0.22], loop: [(LOOP.x0 + LOOP.x1) / 2, 1.03, 0.4], feeder: [FEED.x, PL + 0.2, 0.15],
+  press: [0, 3.35, 0.4], conveyor: [3.0, CV.y, 0.25], chopper: [CHOP.x, PL + 0.46, 0.3], partBin: [4.7, 0.4, 0.35], scrapBin: [SB.x, 0.4, SB.z + 0.25],
+};
+for (const [k, a] of Object.entries(ANCH)) labels.add(k === "press" ? press.parts.crown : stations[k], stations[k].userData.label, { anchor: k === "press" ? [0.4, 3.35, 0.6] : a, note: stations[k].userData.note, ref: stations[k] });
+labels.add(prog.lower, "Progressive die", { anchor: [0.17, DIE.dieTop, -0.2], note: "4 stations", ref: prog.lower });
+const STN = ["S1 pierce pilots", "S2 form dome", "S3 pierce hole", "S4 blank"];
+stationMarks.forEach((m, i) => labels.add(m, STN[i], { anchor: [0, 0, 0], ref: prog.lower }));
+
+const ORDER = ["decoiler", "straightener", "loop", "feeder", "press", "die", "conveyor", "chopper", "partBin", "scrapBin"];
+const NICE = { die: "Progressive die" };
+const btns = {};
+for (const k of ORDER) {
+  const b = document.createElement("button"); b.type = "button";
+  const d = stations[k].userData;
+  b.innerHTML = `<b></b><small></small>`; b.querySelector("b").textContent = NICE[k] || d.label; b.querySelector("small").textContent = d.note;
+  b.onclick = () => select(stations[k], true);
+  $("stations").appendChild(b); btns[k] = b;
+}
+const keyOf = (o) => Object.keys(stations).find((k) => stations[k] === o);
+const lineRunning = () => L.running;
+function setRunning(on) {
+  L.running = on;
+  if (!on) L.stopAt = Math.ceil(L.theta / (2 * Math.PI) + 1e-6) * 2 * Math.PI;   // finish the stroke, stop at TDC
+  else L.stopAt = null;
+  $("run").textContent = on ? "Stop line" : "Start line";
+  $("run").classList.toggle("primary", on);
+  refreshActions();
+}
+let current = null;
+const ACTIONS = {
+  decoiler: () => [[L.coilChange ? "Changing coil…" : "Change coil", () => { if (!L.coilChange) L.coilChange = { t: 0 }; }, !!L.coilChange]],
+  straightener: () => [[L.rollsOpenT ? "Close rolls" : "Open rolls (thread)", () => { L.rollsOpenT = L.rollsOpenT ? 0 : 1; }]],
+  loop: () => [["Shorten loop", () => { L.B = Math.max(0.02, L.B - 0.25); }], ["Fill loop", () => { L.B = Math.min(B_MAX, L.B + 0.25); }]],
+  feeder: () => [["Jog one pitch", () => { L.jogTarget += PROG.pitch; }, lineRunning() || L.stopAt != null]],
+  press: () => [["Single hit", () => { L.stopAt = Math.ceil(L.theta / (2 * Math.PI) + 1e-6) * 2 * Math.PI; }, lineRunning() || L.stopAt != null]],
+  die: () => [[L.dieOpenT ? "Close die" : "Open die, show stations", () => {
+    if (!L.dieOpenT) { setRunning(false); L.dieOpenT = 1; S.flyTo([-0.18, PL + 0.04, 0], 0.62, 1.4, [1, 0.3, 0.28]); } else { L.dieOpenT = 0; }   // look in through the window between the uprights
+  }]],
+  conveyor: () => [[L.belt ? "Stop belt" : "Start belt", () => { L.belt = !L.belt; }]],
+  chopper: () => [["Chop now", () => chop()]],
+  partBin: () => [["Empty bin", () => { for (let i = parts.length - 1; i >= 0; i--) if (parts[i].phase === "rest") { S.scene.remove(parts[i].g); parts.splice(i, 1); } }]],
+  scrapBin: () => [["Empty bin", () => { for (const s of scraps) S.scene.remove(s.g); scraps.length = 0; }]],
+};
+function refreshActions() {
+  const box = $("actions"); box.innerHTML = "";
+  const k = current && keyOf(current);
+  if (!k || !ACTIONS[k]) return;
+  for (const [label, fn, disabled] of ACTIONS[k]()) {
+    const b = document.createElement("button"); b.className = "btn"; b.type = "button"; b.textContent = label; b.disabled = !!disabled;
+    b.onclick = () => { fn(); setTimeout(refreshActions, 50); };
+    box.appendChild(b);
+  }
+  const f = document.createElement("button"); f.className = "btn"; f.type = "button"; f.textContent = "Zoom to it";
+  f.onclick = () => focusOn(current); box.appendChild(f);
+}
+function focusOn(o) {
+  const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3());
+  S.flyTo([c.x, Math.max(0.6, c.y), c.z], Math.max(0.8, Math.min(3, b.getSize(new THREE.Vector3()).length() * 0.6)));
+}
+function select(o, fly = false) {
+  current = o;
+  labels.setFocus(o);
+  for (const [k, b] of Object.entries(btns)) b.setAttribute("aria-pressed", stations[k] === o);
+  if (!o) { $("infoTitle").textContent = "Pick a machine"; $("infoText").textContent = ""; refreshActions(); return; }
+  $("infoTitle").textContent = NICE[keyOf(o)] || o.userData.label;
+  $("infoText").textContent = o.userData.desc;
+  refreshActions();
+  if (fly) focusOn(o);
+}
+const pickables = ORDER.map((k) => stations[k]);
+new Picker($("c"), S.camera, pickables.filter((o) => o !== prog.lower), { onPick: (p) => p && select(p) });   // the die is inside the press: pick it from the list or its label
+setInterval(() => { if (current) { const k = keyOf(current); if (k === "decoiler" || k === "feeder" || k === "press") refreshActions(); } }, 600);
+
+$("run").onclick = () => setRunning(!L.running);
+$("home").onclick = () => { S.flyTo(HOME.target, HOME.radius); select(null); };
+$("lbl").onclick = () => { const on = $("lbl").getAttribute("aria-pressed") !== "true"; $("lbl").setAttribute("aria-pressed", on); $("labels").style.display = on ? "" : "none"; };
+$("spm").oninput = (e) => { L.spm = +e.target.value; $("spmV").textContent = L.spm + " SPM"; };
+for (const b of document.querySelectorAll("[data-slow]")) b.onclick = () => {
+  L.slow = +b.dataset.slow;
+  document.querySelectorAll("[data-slow]").forEach((o) => o.setAttribute("aria-pressed", o === b));
+  $("slowLbl").textContent = L.slow === 1 ? "real time" : `shown at 1/${L.slow} speed`;
+};
+S.afterRender(() => labels.update());
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) setRunning(false);
+updateUpstream();
+window.__line = { L, features, parts, scraps, S };
+$("loader").remove();
+</script>
+</body>
+</html>

@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stamping Press Anatomy in 3D — How a Mechanical Press Works</title>
+<meta name="description" content="Interactive 3D model of a straight-side mechanical stamping press: frame, flywheel, clutch, brake, crankshaft, pitman, slide and blanking die. Explode it, x-ray it, follow the power path.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect width='40' height='40' rx='8' fill='%23F5C100'/><rect x='8' y='8' width='24' height='6' fill='%23000'/><rect x='12' y='16' width='16' height='3' fill='%23000'/><rect x='9' y='22' width='22' height='10' fill='%23000'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/viz.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="logo" href="./" aria-label="3D press models home"><svg width="18" height="18" viewBox="0 0 40 40"><rect x="4" y="4" width="32" height="8" rx="2"/><rect x="8" y="14" width="24" height="3" rx="1.5"/><rect x="6" y="20" width="28" height="14" rx="2"/></svg></a>
+    <div><h1>Press anatomy</h1><div class="sub">Straight-side mechanical stamping press · model 1 of 4</div></div>
+    <nav aria-label="Press models">
+      <a href="./">Overview</a><a href="anatomy.html" aria-current="page">1 · Anatomy</a><a href="physics.html">2 · Physics</a><a href="assembly.html">3 · Die assembly</a><a href="line.html">4 · Line</a><a href="../">Calculator</a>
+    </nav>
+  </header>
+
+  <main class="viewport" id="vp">
+    <canvas id="c" aria-label="3D model of a mechanical stamping press. Drag to orbit, scroll to zoom, click a part for its description." tabindex="0"></canvas>
+    <div class="labels" id="labels"></div>
+    <div class="hud" aria-live="polite">
+      <span class="chip">Crank<b id="hAng">0°</b></span>
+      <span class="chip">Slide above BDC<b id="hGap">200 mm</b></span>
+      <span class="chip" id="hPhaseChip">Phase<b id="hPhase">Top dead centre</b></span>
+    </div>
+    <div class="loader" id="loader">Loading 3D model…</div>
+  </main>
+
+  <aside class="panel">
+    <section class="card">
+      <h2>Motion <span class="aside">crank drives everything</span></h2>
+      <div class="row">
+        <button class="btn primary" id="play" aria-pressed="true">Pause</button>
+        <button class="btn" id="step">Step 45°</button>
+        <button class="btn" id="tour">Follow the power</button>
+      </div>
+      <div class="ctl"><label for="spm">Speed (shown slowed)</label><output id="spmV">12 SPM</output><input id="spm" type="range" min="2" max="40" value="12"></div>
+    </section>
+
+    <section class="card">
+      <h2>See inside</h2>
+      <div class="row">
+        <button class="btn" id="xray" aria-pressed="false">X-ray frame</button>
+        <button class="btn" id="cut" aria-pressed="false">Section cut</button>
+        <button class="btn" id="lbl" aria-pressed="true">Labels</button>
+      </div>
+      <div class="ctl"><label for="ex">Explode</label><output id="exV">0%</output><input id="ex" type="range" min="0" max="100" value="0"></div>
+    </section>
+
+    <section class="card" id="infoCard">
+      <h2 id="infoTitle">Pick a part</h2>
+      <p id="infoText">Click any part of the press, or a label, to see what it does. <b>Follow the power</b> walks the energy from the motor to the die.</p>
+      <div class="row" id="actions" style="margin-top:10px"></div>
+    </section>
+
+    <section class="card">
+      <h2>One stroke in four beats</h2>
+      <p><b>1 · Down-stroke.</b> The clutch locks the spinning flywheel to the crankshaft. The crank pushes the pitman and slide down.</p>
+      <p><b>2 · Cut (last few mm).</b> The stripper lands on the strip, the punch shears it against the die. This is where the press makes its rated force, just above bottom dead centre.</p>
+      <p><b>3 · Up-stroke.</b> Springs keep the stripper on the strip while the punch pulls out. The blank drops through the die.</p>
+      <p><b>4 · Feed.</b> Near the top the feeder advances the strip one pitch. In single-stroke mode the brake stops the crank at the top.</p>
+    </section>
+
+    <p class="foot">Illustrative non-geared single-point press, about 200 t class, 200 mm stroke. Real presses add counterbalance cylinders, lubrication, slide-adjust motors and guards. <a href="RESEARCH.ru.md">Research notes</a> · Built by <a href="https://zov911.com">zov911</a> with three.js r169.</p>
+  </aside>
+</div>
+
+<script type="module">
+import { createStage, THREE, $ } from "./lib/stage.js";
+import { buildPress, PG } from "./lib/press-model.js";
+import { Exploder, Labels, Xray, Section, Picker } from "./lib/explode.js";
+import { heightAboveBDC } from "./lib/physics.js";
+
+const canvas = $("c");
+const S = createStage(canvas, { target: [0, 1.9, 0], dir: [0.62, 0.3, 1] });
+S.view.radius = 2.35;
+S.fit(2.35);
+
+const press = buildPress({ punchR: 0.11 });
+S.scene.add(press.root);
+const parts = press.parts;
+const partList = Object.values(parts).filter((p) => p.parent === press.root);
+
+const ex = new Exploder(press.root, { parts: partList });
+const xray = new Xray(press.root);
+const section = new Section(press.root, [0, 0, -1]);
+
+// labels: anchors in part-local coordinates on faces that stay visible
+const L = new Labels($("labels"), S.camera, canvas, { onClick: (p) => picker.setPart(p) });
+const A = {
+  motor: [0.85, 3.92, -0.25], belt: [PG.flyX, 3.3, -0.4], flywheel: [PG.flyX, PG.yc + 0.45, 0.35], clutch: [1.22, PG.yc - 0.3, 0.1],
+  brake: [-1.22, PG.yc - 0.3, 0.1], crown: [-0.6, 3.35, 0.6], crankshaft: [0.6, 0, 0.09], pitman: [0, -0.4, 0.07],
+  uprightR: [-0.95, 2.2, 0.45], gibs: [0.765, 2.35, 0.33], tieRods: [0.95, 3.44, 0.38], slide: [-0.5, 1.9, 0.4],
+  upperDie: [0.35, 1.55, 0.32], lowerDie: [-0.35, 1.2, 0.32], bolster: [0.6, 1.12, 0.62], bed: [-0.9, 0.6, 0.7], lightCurtain: [0.82, 2.2, 0.8],
+};
+// anchors are in the space of the object the label is pinned to. Parts sit at the press origin, so
+// their anchors are world coordinates at rest; moving parts pin to their inner pivot so labels ride along.
+const PIN = { crankshaft: press.crankPivot, pitman: parts.pitman.children[0], slide: parts.slide.children[0], upperDie: parts.upperDie.children[0] };
+for (const [k, a] of Object.entries(A)) {
+  const p = parts[k];
+  L.add(PIN[k] || p, p.userData.label, { anchor: a, note: p.userData.note, ref: p });
+}
+
+let selected = null;
+function showInfo(p) {
+  selected = p;
+  L.setFocus(p);
+  renderActions();
+  if (!p) { $("infoTitle").textContent = "Pick a part"; $("infoText").innerHTML = "Click any part of the press, or a label, to see what it does and get its own buttons: take it out, run it, stop it."; return; }
+  $("infoTitle").textContent = p.userData.label;
+  $("infoText").textContent = p.userData.desc || "";
+}
+
+// ── per-part actions: take one part out, isolate it, or run the motion that belongs to it ──
+const solo = new Map();               // part -> { k, target }  (take out / put back along its explode vector)
+const FX = { clutchOff: false, beam: 0, inch: false, dieOut: 0, dieOutT: 0, isolate: null, brakeGlow: 0 };
+const offOf = (p) => { const it = ex.items.find((i) => i.p === p); return it && it.off.lengthSq() > 1e-6 ? it.off : null; };
+const pressStoppedForDie = () => FX.dieOutT > 0 || FX.dieOut > 0.001;
+function partActions(p) {
+  const k = Object.keys(parts).find((n) => parts[n] === p);
+  const out = [];
+  if (offOf(p)) { const s = solo.get(p); out.push([s && s.target ? "Put it back" : "Take it out", () => solo.set(p, { k: s ? s.k : 0, target: s && s.target ? 0 : 1 })]); }
+  out.push([FX.isolate === p ? "Show all parts" : "Show only this", () => isolate(FX.isolate === p ? null : p)]);
+  if (["flywheel", "clutch", "brake", "motor", "belt"].includes(k)) out.push([FX.clutchOff ? "Engage clutch" : "Disengage clutch (brake on)", () => { FX.clutchOff = !FX.clutchOff; if (FX.clutchOff) FX.brakeGlow = 1; }]);
+  if (["crankshaft", "pitman", "slide", "gibs"].includes(k)) {
+    out.push([FX.inch ? "Normal speed" : "Inch slowly", () => { FX.inch = !FX.inch; setPlay(true); }]);
+    out.push(["Go to bottom (BDC)", () => { setPlay(false); stepTo = Math.ceil((theta - Math.PI) / (2 * Math.PI) + 1e-6) * 2 * Math.PI + Math.PI; }]);
+  }
+  if (k === "lightCurtain") out.push(["Break the beam", () => { FX.beam = 2.5; FX.brakeGlow = 1; }]);
+  if (["bolster", "lowerDie", "upperDie"].includes(k)) out.push([FX.dieOutT ? "Roll back in" : "Roll out for die change", () => {
+    if (!FX.dieOutT) { setPlay(false); stepTo = Math.ceil((theta - Math.PI) / (2 * Math.PI) + 1e-6) * 2 * Math.PI + Math.PI; FX.dieOutT = 1; }
+    else FX.dieOutT = 0;
+  }]);
+  return out;
+}
+function renderActions() {
+  const box = $("actions"); box.innerHTML = "";
+  if (!selected) return;
+  for (const [label, fn] of partActions(selected)) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.textContent = label;
+    b.onclick = () => { fn(); renderActions(); };
+    box.appendChild(b);
+  }
+}
+function isolate(p) {
+  FX.isolate = p;
+  for (const q of partList) q.visible = !p || q === p;
+}
+const brakeMats = []; parts.brake.traverse((o) => o.isMesh && brakeMats.push(o.material));
+const beamMats = []; parts.lightCurtain.traverse((o) => o.isMesh && o.material.emissiveIntensity > 0 && beamMats.push(o.material));
+const easeK = (s, dt, rate = 1.6) => { s.k += Math.sign(s.target - s.k) * Math.min(Math.abs(s.target - s.k), dt * rate); };
+const picker = new Picker(canvas, S.camera, partList, { onPick: showInfo });
+
+// ── motion ──
+let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+let theta = 0, spm = 12, exTarget = 0, phi = 0;
+const setPlay = (on) => { playing = on; $("play").textContent = on ? "Pause" : "Play"; $("play").setAttribute("aria-pressed", on); };
+setPlay(playing);
+$("play").onclick = () => setPlay(!playing);
+$("step").onclick = () => { setPlay(false); stepTo = theta + Math.PI / 4; };
+let stepTo = null;
+$("spm").oninput = (e) => { spm = +e.target.value; $("spmV").textContent = spm + " SPM"; };
+$("ex").oninput = (e) => { exTarget = e.target.value / 100; $("exV").textContent = e.target.value + "%"; };
+const toggle = (id, fn) => { const b = $(id); b.onclick = () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); fn(on); }; };
+toggle("xray", (on) => xray.set(on, 0.12));
+toggle("cut", (on) => section.set(on ? 0 : null));
+toggle("lbl", (on) => { $("labels").style.display = on ? "" : "none"; });
+
+// follow the power: motor -> ... -> die, one part every 2.6 s
+const TOUR = ["motor", "belt", "flywheel", "clutch", "crankshaft", "pitman", "slide", "upperDie", "lowerDie", "bolster", "bed", "tieRods", "crown"];
+let tour = null;
+$("tour").onclick = () => {
+  if (tour) { endTour(); return; }
+  tour = { i: -1, t: 99 };
+  $("tour").textContent = "Stop tour";
+  $("tour").setAttribute("aria-pressed", "true");
+};
+function endTour() { tour = null; $("tour").textContent = "Follow the power"; $("tour").setAttribute("aria-pressed", "false"); picker.clear(); S.flyTo([0, 1.9, 0], 2.35); }
+
+const PHASES = [
+  [0, 0.05, "Top dead centre", ""], [0.05, 0.92, "Down-stroke", ""],
+  [0.92, 1.0, "Cutting zone", "warn"], [1.0, 1.08, "Bottom dead centre", "warn"], [1.08, 1.6, "Up-stroke", ""], [1.6, 2, "Feed window", "ok"],
+];
+S.onTick((dt) => {
+  const w = (FX.inch ? 2 : spm) / 60 * Math.PI * 2 * 0.35;   // shown at ~1/3 speed so the motion reads
+  phi += (spm / 60) * Math.PI * 2 * 0.35 * dt;                 // the flywheel never stops
+  const crankFree = !FX.clutchOff && FX.beam <= 0 && !pressStoppedForDie();
+  if (playing && crankFree) theta += w * dt;
+  if (stepTo != null && !FX.clutchOff && FX.beam <= 0) { theta = Math.min(stepTo, theta + dt * 2.5); if (theta >= stepTo) stepTo = null; }
+  // die change waits for the slide to reach BDC, then the bolster rolls out the front
+  if (FX.dieOutT > 0 && stepTo == null) FX.dieOut = Math.min(1, FX.dieOut + dt * 0.5);
+  if (FX.dieOutT === 0) FX.dieOut = Math.max(0, FX.dieOut - dt * 0.5);
+  const gap = press.pose(theta, phi);
+  // pull the camera back as the press comes apart, until the visitor takes over the camera
+  if (ex.easeTo(exTarget, dt, 4) && !S.view.userMoved && !tour) S.fit(2.35 + ex.t * 1.15);
+  else ex.set(ex.t);   // re-seat parts every frame so per-part offsets below never accumulate
+  for (const [p, s] of solo) { easeK(s, dt); const o = offOf(p); if (o) p.position.addScaledVector(o, s.k * s.k * (3 - 2 * s.k) * 1.1); }
+  const roll = FX.dieOut * FX.dieOut * (3 - 2 * FX.dieOut) * 1.5;
+  for (const k of ["bolster", "lowerDie", "upperDie"]) parts[k].position.z += roll;
+  // brake glow and light-curtain flash
+  FX.beam = Math.max(0, FX.beam - dt);
+  FX.brakeGlow = FX.clutchOff || FX.beam > 0 ? 1 : Math.max(0, FX.brakeGlow - dt);
+  for (const m of brakeMats) m.emissive.setRGB(0.5 * FX.brakeGlow * (0.6 + 0.4 * Math.sin(performance.now() / 120)), 0.03 * FX.brakeGlow, 0);
+  for (const m of beamMats) m.emissiveIntensity = FX.beam > 0 ? (Math.sin(performance.now() / 60) > 0 ? 3 : 0.2) : 0.6;
+  // tour
+  if (tour) {
+    tour.t += dt;
+    if (tour.t > 2.6) {
+      tour.t = 0; tour.i++;
+      if (tour.i >= TOUR.length) { endTour(); }
+      else {
+        const p = parts[TOUR[tour.i]];
+        picker.setPart(p);
+        const b = new THREE.Box3().setFromObject(p), c = b.getCenter(new THREE.Vector3());
+        S.flyTo([c.x * 0.6, c.y, c.z * 0.4], Math.max(1.1, b.getSize(new THREE.Vector3()).length() * 0.9));
+      }
+    }
+  }
+  const tn = ((theta % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / Math.PI;   // 0..2, 1 = BDC
+  $("hAng").textContent = Math.round(tn * 180) + "°";
+  $("hGap").textContent = Math.round(gap * 1000) + " mm";
+  const ph = PHASES.find(([a, b]) => tn >= a && tn < b) || PHASES[0];
+  const special = FX.beam > 0 ? ["Light curtain stop", "bad"] : FX.clutchOff ? ["Clutch off · flywheel coasting", "warn"] : FX.dieOut > 0.01 ? ["Die change", "warn"] : FX.inch ? ["Inching · " + ph[2], ph[3]] : null;
+  $("hPhase").textContent = special ? special[0] : ph[2];
+  $("hPhaseChip").className = "chip " + (special ? special[1] : ph[3]);
+});
+S.afterRender(() => L.update());
+
+// deep links: ?explode=1&xray=1&cut=1
+const q = new URLSearchParams(location.search);
+if (q.has("explode")) { $("ex").value = +q.get("explode") * 100; $("ex").dispatchEvent(new Event("input")); }
+if (q.get("xray") === "1") $("xray").click();
+if (q.get("cut") === "1") $("cut").click();
+window.__viz = { S, parts };
+$("loader").remove();
+</script>
+</body>
+</html>

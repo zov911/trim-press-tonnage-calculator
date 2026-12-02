@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Blanking Press Physics in 3D — Tonnage Curve, Flywheel Energy, Snap-Through</title>
+<meta name="description" content="Live physics of a mechanical press blanking sheet metal: slider-crank motion, tonnage curve vs cutting force, flywheel slowdown, frame stretch and snap-through, with parts falling down the chute.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect width='40' height='40' rx='8' fill='%23F5C100'/><rect x='8' y='8' width='24' height='6' fill='%23000'/><rect x='12' y='16' width='16' height='3' fill='%23000'/><rect x='9' y='22' width='22' height='10' fill='%23000'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/viz.css">
+<style>:root{--panel:400px}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="logo" href="./" aria-label="3D press models home"><svg width="18" height="18" viewBox="0 0 40 40"><rect x="4" y="4" width="32" height="8" rx="2"/><rect x="8" y="14" width="24" height="3" rx="1.5"/><rect x="6" y="20" width="28" height="14" rx="2"/></svg></a>
+    <div><h1>Blanking physics</h1><div class="sub">Slider-crank · tonnage curve · flywheel energy · snap-through · model 2 of 4</div></div>
+    <nav aria-label="Press models">
+      <a href="./">Overview</a><a href="anatomy.html">1 · Anatomy</a><a href="physics.html" aria-current="page">2 · Physics</a><a href="assembly.html">3 · Die assembly</a><a href="line.html">4 · Line</a><a href="../">Calculator</a>
+    </nav>
+  </header>
+
+  <main class="viewport">
+    <canvas id="c" aria-label="3D simulation of a mechanical press blanking discs from a strip; blanks drop through the die onto a chute and into a bin." tabindex="0"></canvas>
+    <div class="hud" aria-live="off">
+      <span class="chip">Crank<b id="hAng">0°</b></span>
+      <span class="chip">Slide above BDC<b id="hGap">200 mm</b></span>
+      <span class="chip" id="hFChip">Force<b id="hF">0 kN</b></span>
+      <span class="chip">Flywheel<b id="hSpm">40.0 SPM</b></span>
+      <span class="chip" id="hStateChip">State<b id="hState">Running</b></span>
+    </div>
+    <div class="loader" id="loader">Loading simulation…</div>
+  </main>
+
+  <aside class="panel">
+    <section class="card">
+      <h2>Run <span class="aside" id="slowLbl">slow motion 1/8</span></h2>
+      <div class="row">
+        <button class="btn primary" id="run">Pause</button>
+        <button class="btn" id="mode" aria-pressed="false">Single-stroke mode</button>
+        <button class="btn" id="hit" disabled>Hit once</button>
+        <button class="btn" id="reset">Reset</button>
+      </div>
+      <div class="row" style="margin-top:8px" role="group" aria-label="Simulation speed">
+        <button class="btn" data-slow="1">Real time</button>
+        <button class="btn" data-slow="4">1/4</button>
+        <button class="btn" data-slow="8" aria-pressed="true">1/8</button>
+        <button class="btn" data-slow="30">1/30</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Job <span class="aside">round blank from strip</span></h2>
+      <div class="ctl"><label for="mat">Material (shear strength)</label><select id="mat"></select></div>
+      <div class="ctl"><label for="thick">Thickness</label><output id="thickV"></output><input id="thick" type="range" min="0.5" max="8" step="0.1" value="2"></div>
+      <div class="ctl"><label for="dia">Blank diameter</label><output id="diaV"></output><input id="dia" type="range" min="40" max="300" step="5" value="200"></div>
+      <div class="ctl"><label for="clr">Clearance per side</label><output id="clrV"></output><input id="clr" type="range" min="2" max="20" step="1" value="10"></div>
+    </section>
+
+    <section class="card">
+      <h2>Press <span class="aside">200 t (1,960 kN) class, 200 mm stroke</span></h2>
+      <div class="ctl"><label for="spm">Strokes per minute</label><output id="spmV"></output><input id="spm" type="range" min="10" max="60" step="1" value="40"></div>
+      <div class="ctl"><label for="entry">Punch entry into die at BDC</label><output id="entryV"></output><input id="entry" type="range" min="1" max="30" step="1" value="3"></div>
+    </section>
+
+    <section class="card">
+      <h2>Tonnage curve <span class="aside">force vs height above BDC</span></h2>
+      <canvas class="chart" id="chartT" role="img" aria-label="Press capacity curve and blanking force curve"></canvas>
+      <div class="legend"><span><i style="background:#F5C100"></i>Press capacity</span><span><i style="background:#60a5fa"></i>Blanking force</span><span><i style="background:#f87171"></i>Over capacity</span></div>
+    </section>
+
+    <section class="card">
+      <h2>Flywheel speed <span class="aside">last 10 s of sim time</span></h2>
+      <canvas class="chart" id="chartW" role="img" aria-label="Flywheel speed trace with dips at each hit"></canvas>
+    </section>
+
+    <section class="card">
+      <h2>Last hit <span class="aside">measured in the sim</span></h2>
+      <div class="kv" id="kv"></div>
+      <div id="notes"></div>
+    </section>
+
+    <section class="card">
+      <h2>What the model does</h2>
+      <p><b>Kinematics.</b> Slide travel s(θ) = r(1−cos θ) + L − √(L² − r² sin² θ), r = 100 mm, L = 900 mm.</p>
+      <p><b>Capacity.</b> Full rated force up to the rating point (6 mm above BDC). Higher up, the drive is torque-limited: F·ds/dθ = constant.</p>
+      <p><b>Cut.</b> Peak = π·d × t × τ × clearance factor (same formula as the calculator). Force rises, peaks, then drops when the cracks meet (deeper for soft metals).</p>
+      <p><b>Energy.</b> Load torque F·ds/dθ slows a 260 kg·m² flywheel; a 7.5 kW motor with 5 % slip tops it back up. Frame stiffness 2,500 kN/mm stores ½F·δ that snaps back at fracture.</p>
+      <p><b>Parts.</b> Blanks ride the punch to BDC, fall through the die, slide down the chute (μ = 0.15) and pile up in the bin.</p>
+      <p class="foot" style="margin-top:8px">Indicative teaching model, not a design tool. Check final numbers with certified material data and your press builder. <a id="calcLink" href="../">Open this job in the calculator →</a></p>
+    </section>
+  </aside>
+</div>
+
+<script type="module">
+import { createStage, THREE, $, mat, mesh, holePlate } from "./lib/stage.js";
+import { buildPress, PG } from "./lib/press-model.js";
+import { DIE } from "./lib/die-set.js";
+import * as P from "./lib/physics.js";
+
+const S = createStage($("c"), { target: [0, 1.35, 0.35], dir: [0.75, 0.35, 1] });
+S.view.radius = 2.25; S.fit(2.25);
+
+// ── press data (matches the 3D model's geometry) ──
+const PRESS = { ratedKN: 1960, ratingMm: 6, strokeMm: PG.stroke * 1000, rodMm: PG.L * 1000, stiffnessKNmm: 2500 };
+const I_FLY = 260, MOTOR_KW = 7.5;
+
+// ── job state (hash-compatible with the calculator: mat, thick, d1) ──
+const J = { mat: "mild", thick: 2, dia: 200, clr: 10, spm: 40, entry: 3 };
+const hp = new URLSearchParams(location.hash.slice(1));
+if (hp.get("mat") && P.MATERIALS.some((m) => m.id === hp.get("mat"))) J.mat = hp.get("mat");
+if (+hp.get("thick") > 0) J.thick = P.clamp(+hp.get("thick"), 0.5, 8);
+if (+hp.get("d1") > 0) J.dia = P.clamp(+hp.get("d1"), 40, 300);
+const matSel = $("mat");
+for (const m of P.MATERIALS) matSel.add(new Option(`${m.name} · ${m.mpa} MPa`, m.id));
+const material = () => P.MATERIALS.find((m) => m.id === J.mat);
+const job = () => ({ perimeterMm: Math.PI * J.dia, tMm: J.thick, mpa: material().mpa, clearance: J.clr / 100 });
+const contactMm = () => J.thick + J.entry;
+
+// ── scene: press, strip, chute, bin ──
+let press = null, strip = null, stripMat = null, blankGeo = null, blankMat = null;
+const stripGroup = new THREE.Group();
+S.scene.add(stripGroup);
+function stripLayout() {
+  const D = J.dia / 1000, t = J.thick / 1000;
+  const web = Math.max(3 * t, 0.006);
+  return { D, t, w: D + 2 * web + 0.01, pitch: D + web };
+}
+function buildAll() {
+  if (press) S.scene.remove(press.root);
+  press = buildPress({ punchR: J.dia / 2000, stripT: J.thick / 1000 });
+  press.parts.lightCurtain.visible = false;   // keep the view of the die clear
+  S.scene.add(press.root);
+  const m = material();
+  stripMat = mat("sheet", { color: m.color });
+  blankMat = mat("sheet", { color: m.color, metalness: 0.9, roughness: 0.28 });
+  const L = stripLayout();
+  blankGeo = new THREE.CylinderGeometry(L.D / 2, L.D / 2, Math.max(L.t, 0.001), 48);
+  for (const b of blanks) b.mesh.material = blankMat;   // existing blanks keep their size, take the colour
+  rebuildStrip();
+}
+const holes = [];   // strip-local z of punched holes
+function rebuildStrip() {
+  const L = stripLayout();
+  if (strip) { stripGroup.remove(strip); strip.geometry.dispose(); }
+  const c = -stripGroup.position.z;   // strip-local z now under the punch
+  const len = 3.4;
+  const hs = holes.filter((z) => Math.abs(z - c) < len / 2 - L.D / 2 - 0.01).map((z) => [0, z - c, L.D / 2]);
+  strip = mesh(holePlate(L.w, len, Math.max(L.t, 0.0008), hs, { r: 0.002 }), stripMat);
+  strip.position.set(0, PG.bolsterTop + DIE.dieTop, c);
+  stripGroup.add(strip);
+}
+
+// chute through the bed opening, out under the front of the bed, into a bin
+const CH = { z0: -0.05, y0: 0.95, z1: 1.1, y1: 0.35, half: 0.24 };
+CH.ang = Math.atan2(CH.y0 - CH.y1, CH.z1 - CH.z0);
+const chuteY = (z) => CH.y0 - (z - CH.z0) * Math.tan(CH.ang);
+{
+  const len = Math.hypot(CH.z1 - CH.z0, CH.y0 - CH.y1);
+  const g = new THREE.Group();
+  const plate = mesh(new THREE.BoxGeometry(CH.half * 2, 0.012, len), mat("steel", { roughness: 0.25 }));
+  plate.position.y = -0.006;
+  g.add(plate);
+  for (const s of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.012, 0.06, len), mat("darkSteel"), { pos: [s * (CH.half + 0.006), 0.02, 0] }));
+  g.position.set(0, (CH.y0 + CH.y1) / 2, (CH.z0 + CH.z1) / 2);
+  g.rotation.x = CH.ang;
+  S.scene.add(g);
+  for (const z of [0.95]) S.scene.add(mesh(new THREE.BoxGeometry(0.04, chuteY(z), 0.04), mat("darkSteel"), { pos: [0, chuteY(z) / 2, z] }));
+}
+const BIN = { x: 0.36, z0: 1.25, z1: 1.9, floor: 0.06, h: 0.32 };
+{
+  const m1 = mat("accent", { color: "#3a3f46" });
+  const w = BIN.x * 2, d = BIN.z1 - BIN.z0, zc = (BIN.z0 + BIN.z1) / 2;
+  S.scene.add(mesh(new THREE.BoxGeometry(w + 0.04, 0.04, d + 0.04), m1, { pos: [0, BIN.floor - 0.02, zc] }));
+  for (const s of [-1, 1]) {
+    S.scene.add(mesh(new THREE.BoxGeometry(0.02, BIN.h, d), m1, { pos: [s * (BIN.x + 0.01), BIN.floor + BIN.h / 2 - 0.02, zc] }));
+    S.scene.add(mesh(new THREE.BoxGeometry(w, BIN.h * (s < 0 ? 0.6 : 1), 0.02), m1, { pos: [0, BIN.floor + (BIN.h * (s < 0 ? 0.6 : 1)) / 2 - 0.02, s < 0 ? BIN.z0 : BIN.z1] }));
+  }
+}
+
+// ── blanks: a tiny rigid-body sim (carried -> free fall -> chute slide -> projectile -> bin pile) ──
+const blanks = [];
+const G = 9.81, MU = 0.15, REST = 0.28;
+function spawnBlank() {
+  const b = { mesh: new THREE.Mesh(blankGeo, blankMat), phase: "carried", v: new THREE.Vector3(), spin: (Math.random() - 0.5) * 6, r: blankGeo.parameters.radiusTop, t: blankGeo.parameters.height, bounces: 0 };
+  b.mesh.castShadow = b.mesh.receiveShadow = true;
+  S.scene.add(b.mesh);
+  blanks.push(b);
+  if (blanks.length > 45) { const old = blanks.shift(); S.scene.remove(old.mesh); }
+  return b;
+}
+function pileHeight(x, z, self) {
+  let h = BIN.floor;
+  for (const o of blanks) if (o !== self && o.phase === "rest" && Math.hypot(o.mesh.position.x - x, o.mesh.position.z - z) < o.r + self.r * 0.8) h = Math.max(h, o.mesh.position.y + o.t / 2);
+  return h;
+}
+function stepBlanks(dt, punchTipY) {
+  for (const b of blanks) {
+    const p = b.mesh.position;
+    if (b.phase === "carried") { p.set(0, punchTipY - b.t / 2, 0); continue; }
+    if (b.phase === "fall" || b.phase === "fly") {
+      b.v.y -= G * dt;
+      p.addScaledVector(b.v, dt);
+      b.mesh.rotation.y += b.spin * dt;
+      if (b.phase === "fall" && p.z >= CH.z0 && p.z <= CH.z1 && p.y - b.t / 2 <= chuteY(p.z)) {
+        // land on the chute: keep only the velocity along the slope
+        const dir = new THREE.Vector3(0, -Math.sin(CH.ang), Math.cos(CH.ang));
+        b.speed = Math.max(0, b.v.dot(dir)) * 0.4;
+        b.phase = "slide";
+        b.mesh.rotation.set(CH.ang, b.mesh.rotation.y, 0, "XYZ");
+      }
+      if (b.phase === "fly") {
+        b.mesh.rotation.x *= 1 - Math.min(1, dt * 3);
+        const inBin = Math.abs(p.x) < BIN.x && p.z > BIN.z0 && p.z < BIN.z1;
+        if (p.z > BIN.z1 - b.r) { p.z = BIN.z1 - b.r; b.v.z *= -0.3; }
+        const floor = inBin ? pileHeight(p.x, p.z, b) : 0;
+        if (p.y - b.t / 2 <= floor) {
+          p.y = floor + b.t / 2;
+          if (Math.abs(b.v.y) > 0.6 && b.bounces < 2) { b.v.y = -b.v.y * REST; b.v.x *= 0.5; b.v.z *= 0.5; b.bounces++; }
+          else { b.phase = "rest"; b.mesh.rotation.x = (Math.random() - 0.5) * 0.12; b.mesh.rotation.z = (Math.random() - 0.5) * 0.12; }
+        }
+      }
+      continue;
+    }
+    if (b.phase === "slide") {
+      b.speed += G * (Math.sin(CH.ang) - MU * Math.cos(CH.ang)) * dt;
+      p.z += b.speed * Math.cos(CH.ang) * dt;
+      p.y = chuteY(p.z) + b.t / 2;
+      b.mesh.rotation.y += b.spin * 0.3 * dt;
+      if (p.z > CH.z1) { b.phase = "fly"; b.v.set((Math.random() - 0.5) * 0.25, -b.speed * Math.sin(CH.ang), b.speed * Math.cos(CH.ang)); }
+    }
+  }
+}
+
+// ── simulation state ──
+const W = {
+  theta: 0, phi: 0, omega: P.spmToOmega(J.spm), engaged: true, single: false, strokeEnd: null,
+  running: !matchMedia("(prefers-reduced-motion: reduce)").matches, slow: 8, t: 0,
+  cut: null, last: null, tripped: false, stalled: false, feed: null, hist: [], carried: null,
+};
+function resetSim() {
+  for (const b of blanks) S.scene.remove(b.mesh);
+  blanks.length = 0; holes.length = 0;
+  stripGroup.position.z = 0;
+  Object.assign(W, { theta: 0, phi: 0, omega: P.spmToOmega(J.spm), engaged: !W.single, strokeEnd: null, cut: null, last: null, tripped: false, stalled: false, feed: null, hist: [], carried: null, t: 0 });
+  buildAll();
+}
+
+function substep(dt) {
+  const w0 = P.spmToOmega(J.spm), r = PG.r, Lr = PG.L;
+  const ratedNm = (MOTOR_KW * 1000) / w0;
+  const th = W.theta, tm = ((th % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  const gapMm = P.heightAboveBDC(th, r, Lr) * 1000;
+  const down = tm > 0 && tm <= Math.PI;
+  let F = 0;
+  if (W.engaged && down) {
+    const pen = contactMm() - gapMm;
+    if (pen > 0) {
+      F = P.forceAtPenetration(pen, job());
+      if (!W.cut) W.cut = { peak: 0, work: 0, w0: W.omega, wmin: W.omega, over: 0, fractured: false, prevGap: gapMm };
+      const cap = P.capacityAt(gapMm, PRESS);
+      W.cut.over = Math.max(W.cut.over, F / cap);
+      W.cut.peak = Math.max(W.cut.peak, F);
+      W.cut.work += F * Math.max(0, W.cut.prevGap - gapMm);   // kN*mm = J
+      W.cut.prevGap = gapMm;
+      if (!W.cut.fractured && pen / J.thick >= P.fractureDepth(material().mpa)) {
+        W.cut.fractured = true;
+        holes.push(-stripGroup.position.z);
+        rebuildStrip();
+        W.carried = spawnBlank();
+      }
+    }
+  }
+  const load = F * 1000 * (W.engaged ? P.slideRate(th, r, Lr) : 0);   // N*m on the crank
+  const friction = 0.03 * ratedNm * Math.sign(W.omega);
+  W.omega += ((P.motorTorque(W.omega, w0, ratedNm) - load - friction) / I_FLY) * dt;
+  if (W.cut) W.cut.wmin = Math.min(W.cut.wmin, W.omega);
+  if (W.omega < 0.06 * w0 && F > 0) { W.stalled = true; W.engaged = false; }
+  W.omega = Math.max(W.omega, 0);
+  W.phi += W.omega * dt;
+  if (W.engaged) {
+    W.theta += W.omega * dt;
+    const tm2 = ((W.theta % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    // past BDC: the cut is over, the blank is pushed out of the die and falls
+    if (W.cut && tm2 > Math.PI) {
+      W.last = { ...W.cut, slowdown: 1 - W.cut.wmin / W.cut.w0, check: P.checkJob(job(), PRESS, contactMm()) };
+      if (W.cut.over > 1) W.tripped = true;
+      W.cut = null;
+      // the feeder advances one pitch in the first 108 degrees after the next TDC (punch is well clear)
+      const next = Math.ceil(W.theta / (2 * Math.PI)) * 2 * Math.PI;
+      W.feed = { from: stripGroup.position.z, to: stripGroup.position.z - stripLayout().pitch, start: next };
+    }
+    if (W.carried && tm2 > Math.PI) { W.carried.phase = "fall"; W.carried.v.set(0, -0.3, 0.05); W.carried = null; }
+    if (W.feed && W.theta > W.feed.start) {
+      const k = P.clamp((W.theta - W.feed.start) / (Math.PI * 0.6), 0, 1);
+      stripGroup.position.z = W.feed.from + (W.feed.to - W.feed.from) * k * k * (3 - 2 * k);
+      if (k >= 1) W.feed = null;
+    }
+    // single stroke / overload trip: stop at the next TDC
+    const stopNow = (W.single || W.tripped) && W.strokeEnd != null && W.theta >= W.strokeEnd;
+    if (stopNow) { W.theta = W.strokeEnd; W.engaged = false; W.strokeEnd = null; }
+    if (W.tripped && W.strokeEnd == null && W.engaged) W.strokeEnd = Math.ceil(W.theta / (2 * Math.PI)) * 2 * Math.PI;
+  }
+  return F;
+}
+
+let lastF = 0;
+S.onTick((dt) => {
+  if (!press) return;
+  if (W.running && !W.stalled) {
+    const simDt = dt / W.slow;
+    const n = Math.max(1, Math.ceil(simDt / 0.0004));
+    for (let i = 0; i < n; i++) lastF = substep(simDt / n);
+    W.t += simDt;
+    W.hist.push([W.t, P.omegaToSpm(W.omega)]);
+    while (W.hist.length && W.hist[0][0] < W.t - 10) W.hist.shift();
+    const tipY = PG.bolsterTop + DIE.punchTip + P.heightAboveBDC(W.theta, PG.r, PG.L);
+    stepBlanks(simDt, tipY);
+  }
+  const gap = press.pose(W.theta, W.phi, DIE.dieTop + J.thick / 1000);
+  hud(gap);
+});
+
+// ── UI ──
+const fmt = (v, d = 0) => (isFinite(v) ? v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–");
+const tons = (kN) => `${fmt(kN / P.KN_PER_US_TON, 0)} US t`;
+function syncInputs() {
+  matSel.value = J.mat;
+  for (const k of ["thick", "dia", "clr", "spm", "entry"]) $(k).value = J[k];
+  $("thickV").textContent = `${fmt(J.thick, 1)} mm · ${fmt(J.thick / 25.4, 3)} in`;
+  $("diaV").textContent = `${J.dia} mm · ${fmt(J.dia / 25.4, 2)} in`;
+  $("clrV").textContent = `${J.clr}% of t · ${fmt((J.clr / 100) * J.thick, 2)} mm`;
+  $("spmV").textContent = `${J.spm} SPM`;
+  $("entryV").textContent = `${J.entry} mm (contact ${fmt(contactMm(), 1)} mm above BDC)`;
+  const cat = ["a380", "zamak3"].includes(J.mat) ? "diecast" : "sheet";
+  $("calcLink").href = `../#unit=mm&cat=${cat}&mat=${J.mat}&shape=round&d1=${J.dia}&thick=${J.thick}`;
+  history.replaceState(null, "", `#mat=${J.mat}&thick=${J.thick}&d1=${J.dia}`);
+  renderStatic();
+}
+for (const k of ["thick", "dia", "clr", "spm", "entry"]) {
+  $(k).addEventListener("input", (e) => { J[k] = +e.target.value; syncInputs(); });
+}
+for (const k of ["thick", "dia"]) $(k).addEventListener("change", () => resetSim());
+matSel.onchange = () => { J.mat = matSel.value; syncInputs(); resetSim(); };
+$("run").onclick = () => { W.running = !W.running; $("run").textContent = W.running ? "Pause" : "Run"; };
+$("mode").onclick = () => {
+  W.single = !W.single;
+  $("mode").setAttribute("aria-pressed", W.single);
+  $("hit").disabled = !W.single;
+  if (W.single) W.strokeEnd = Math.ceil(W.theta / (2 * Math.PI) + 1e-6) * 2 * Math.PI;   // finish this stroke, stop at TDC
+  else { W.engaged = !W.stalled && !W.tripped; W.strokeEnd = null; }
+};
+$("hit").onclick = () => { if (W.engaged || W.stalled || W.tripped) return; W.engaged = true; W.strokeEnd = W.theta + 2 * Math.PI; W.running = true; $("run").textContent = "Pause"; };
+$("reset").onclick = () => { resetSim(); if (W.single) { W.engaged = false; } };
+for (const b of document.querySelectorAll("[data-slow]")) b.onclick = () => {
+  W.slow = +b.dataset.slow;
+  document.querySelectorAll("[data-slow]").forEach((o) => o.setAttribute("aria-pressed", o === b));
+  $("slowLbl").textContent = W.slow === 1 ? "real time" : `slow motion 1/${W.slow}`;
+};
+if (!W.running) $("run").textContent = "Run";
+
+function hud(gap) {
+  const tm = ((W.theta % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  $("hAng").textContent = Math.round((tm * 180) / Math.PI) + "°";
+  $("hGap").textContent = fmt(gap * 1000, gap < 0.03 ? 1 : 0) + " mm";
+  $("hF").textContent = fmt(lastF, 0) + " kN";
+  $("hFChip").className = "chip " + (lastF > 0 ? "warn" : "");
+  $("hSpm").textContent = fmt(P.omegaToSpm(W.omega), 1) + " SPM";
+  const st = W.stalled ? ["Stalled on bottom", "bad"] : W.tripped && !W.engaged ? ["Overload trip", "bad"] : !W.engaged ? ["Stopped at TDC", ""] : lastF > 0 ? ["Cutting", "warn"] : ["Running", "ok"];
+  $("hState").textContent = st[0];
+  $("hStateChip").className = "chip " + st[1];
+  drawTonnage(gap * 1000);
+  drawSpeed();
+}
+
+// ── charts ──
+function prepCanvas(cv) {
+  const r = cv.getBoundingClientRect(), dpr = Math.min(devicePixelRatio, 2);
+  if (cv.width !== Math.round(r.width * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+  const c = cv.getContext("2d");
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, r.width, r.height);
+  return [c, r.width, r.height];
+}
+let staticCheck = null;
+function renderStatic() {
+  staticCheck = P.checkJob(job(), PRESS, contactMm());
+  renderNotes();
+}
+function drawTonnage(gapMm) {
+  const [c, w, h] = prepCanvas($("chartT"));
+  const pad = { l: 44, r: 10, t: 10, b: 24 };
+  const ck = staticCheck;
+  const xMax = Math.max(25, contactMm() * 1.8);
+  const yMax = Math.max(PRESS.ratedKN, ck.peak) * 1.18;
+  const X = (mm) => pad.l + (mm / xMax) * (w - pad.l - pad.r), Y = (kN) => h - pad.b - (kN / yMax) * (h - pad.t - pad.b);
+  c.font = "10px DM Sans, sans-serif"; c.fillStyle = "#6f6f6f"; c.strokeStyle = "#2a2a2a"; c.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) { const v = (yMax / 4) * i; c.beginPath(); c.moveTo(pad.l, Y(v)); c.lineTo(w - pad.r, Y(v)); c.stroke(); c.fillText(fmt(v, 0), 4, Y(v) + 3); }
+  for (let i = 0; i <= 5; i++) { const v = (xMax / 5) * i; c.fillText(fmt(v, 0) + (i === 5 ? " mm" : ""), X(v) - 6, h - 8); }
+  c.fillText("kN", 4, pad.t + 2);
+  // rating point
+  c.setLineDash([3, 3]); c.strokeStyle = "#555"; c.beginPath(); c.moveTo(X(PRESS.ratingMm), pad.t); c.lineTo(X(PRESS.ratingMm), h - pad.b); c.stroke(); c.setLineDash([]);
+  // capacity
+  c.strokeStyle = "#F5C100"; c.lineWidth = 2; c.beginPath();
+  P.capacityCurve(PRESS, xMax, 160).forEach(([mm, kN], i) => (i ? c.lineTo(X(mm), Y(kN)) : c.moveTo(X(mm), Y(kN)))); c.stroke();
+  // blanking force, red where it exceeds capacity
+  c.lineWidth = 2;
+  for (let i = 1; i < ck.curve.length; i++) {
+    const [h0, f0] = ck.curve[i - 1], [h1, f1] = ck.curve[i];
+    c.strokeStyle = f1 > P.capacityAt(h1, PRESS) ? "#f87171" : "#60a5fa";
+    c.beginPath(); c.moveTo(X(h0), Y(f0)); c.lineTo(X(h1), Y(f1)); c.stroke();
+  }
+  // slide position
+  if (gapMm <= xMax) {
+    c.strokeStyle = "rgba(240,240,240,.6)"; c.lineWidth = 1; c.beginPath(); c.moveTo(X(gapMm), pad.t); c.lineTo(X(gapMm), h - pad.b); c.stroke();
+    if (lastF > 0) { c.fillStyle = "#fff"; c.beginPath(); c.arc(X(gapMm), Y(lastF), 4, 0, 7); c.fill(); }
+  }
+}
+function drawSpeed() {
+  const [c, w, h] = prepCanvas($("chartW"));
+  const pad = { l: 44, r: 10, t: 10, b: 22 };
+  const nom = J.spm, lo = nom * 0.6, hi = nom * 1.05;
+  const t1 = W.t, t0 = t1 - 10;
+  const X = (t) => pad.l + ((t - t0) / 10) * (w - pad.l - pad.r), Y = (v) => h - pad.b - ((v - lo) / (hi - lo)) * (h - pad.t - pad.b);
+  c.font = "10px DM Sans, sans-serif"; c.fillStyle = "#6f6f6f"; c.strokeStyle = "#2a2a2a";
+  for (const f of [0.6, 0.8, 0.9, 1]) { c.beginPath(); c.moveTo(pad.l, Y(nom * f)); c.lineTo(w - pad.r, Y(nom * f)); c.stroke(); c.fillText(fmt(nom * f, 0), 6, Y(nom * f) + 3); }
+  c.fillText("SPM", 6, h - 6); c.fillText("−10 s", pad.l, h - 6); c.fillText("now", w - pad.r - 18, h - 6);
+  c.fillStyle = "rgba(248,113,113,.08)"; c.fillRect(pad.l, Y(nom * 0.8), w - pad.l - pad.r, Y(lo) - Y(nom * 0.8));
+  c.strokeStyle = "#4ade80"; c.lineWidth = 2; c.beginPath();
+  W.hist.forEach(([t, v], i) => (i ? c.lineTo(X(t), Y(Math.max(lo, v))) : c.moveTo(X(t), Y(Math.max(lo, v))))); c.stroke();
+}
+
+function renderNotes() {
+  const ck = staticCheck, last = W.last;
+  const peak = last ? last.peak : ck.peak;
+  const slow = last ? last.slowdown : P.slowdownAfter(I_FLY, P.spmToOmega(J.spm), ck.workJ);
+  const pct = ck.worstRatio * 100;
+  const cls = (v, a, b) => (v > b ? "bad" : v > a ? "warn" : "ok");
+  $("kv").innerHTML = `
+    <div><span>Peak force</span><b>${fmt(peak, 0)}<small>kN</small></b><small>${tons(peak)}</small></div>
+    <div class="${cls(pct, 80, 100)}"><span>Worst share of capacity</span><b>${fmt(pct, 0)}<small>%</small></b><small>at ${fmt(ck.worstAtMm, 1)} mm</small></div>
+    <div><span>Work per hit</span><b>${fmt(last ? last.work : ck.workJ, 0)}<small>J</small></b></div>
+    <div class="${cls(slow * 100, 10, 20)}"><span>Flywheel slowdown</span><b>${fmt(slow * 100, 1)}<small>%</small></b></div>
+    <div><span>Frame stretch</span><b>${fmt(ck.deflMm, 2)}<small>mm</small></b></div>
+    <div class="${cls(ck.reverseOfRated * 100, 7, 10)}"><span>Snap-through (indicative)</span><b>${fmt(ck.reverseOfRated * 100, 0)}<small>% of rated</small></b></div>`;
+  const notes = [];
+  if (ck.worstRatio > 1) notes.push(["n-bad", "Over the tonnage curve", `The cut needs ${fmt(pct, 0)}% of what the press can give ${fmt(ck.worstAtMm, 1)} mm above BDC. A hydraulic overload would trip. Cut lower in the stroke (less punch entry), shear the punch face, stagger punches, or use a bigger press.`]);
+  else if (ck.worstRatio > 0.8) notes.push(["n-warn", "Close to capacity", `Peak use is ${fmt(pct, 0)}% of the curve. Most shops keep working load under 80% for die life and frame fatigue.`]);
+  else notes.push(["n-ok", "Inside the tonnage curve", `Worst point uses ${fmt(pct, 0)}% of the available force.`]);
+  if (contactMm() > PRESS.ratingMm) notes.push(["n-info", "Cutting starts above the rating point", `Contact is ${fmt(contactMm(), 1)} mm above BDC, higher than the ${PRESS.ratingMm} mm rating point, so less than full tonnage is available there. Watch the yellow curve fall as you raise punch entry.`]);
+  if (slow > 0.2) notes.push(["n-bad", "Not enough flywheel energy", `Each hit costs ${fmt(slow * 100, 0)}% of flywheel speed. Run single-stroke, slow down less often, or use a geared press with more stored energy. Below ~6% speed the press stalls on bottom.`]);
+  else if (slow > 0.1) notes.push(["n-warn", "High slowdown", `${fmt(slow * 100, 0)}% slowdown per hit is fine for single strokes, but in continuous mode the motor may not recover between hits.`]);
+  if (ck.reverseOfRated > 0.1) notes.push(["n-warn", "Snap-through shock", `About ${fmt(ck.reverseKN, 0)} kN rebounds when the material breaks (frame stretch ${fmt(ck.deflMm, 2)} mm released). Many mechanical presses allow only ~10% reverse load. Use stepped punches or a shear angle, and keep the cut near BDC.`]);
+  const cv = P.clearanceVerdict(J.clr / 100, material().mpa);
+  notes.push([cv.ok ? "n-ok" : "n-warn", `Clearance ${J.clr}%`, cv.text]);
+  if (W.stalled) notes.unshift(["n-bad", "Stalled on bottom", "The flywheel ran out of energy mid-cut. In a real press the slide is now jammed in the die; it is freed by reversing the motor or relieving the overload system. Reset to try again."]);
+  $("notes").innerHTML = notes.map(([c, t, x]) => `<div class="note ${c}"><strong>${t}</strong>${x}</div>`).join("");
+}
+let shownLast = null;
+setInterval(() => { if (W.last !== shownLast || W.stalled) { shownLast = W.last; renderNotes(); } }, 250);
+
+syncInputs();
+buildAll();
+window.__sim = { W, J, blanks, holes, stripGroup };   // for debugging and frame-exact recording
+$("loader").remove();
+</script>
+</body>
+</html>

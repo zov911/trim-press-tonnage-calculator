@@ -20,6 +20,17 @@ Calculates the trimming and blanking force for die castings, forgings and sheet 
 - **Engineering notes** for the selected material: gate breakout, hot-trim temperature sensitivity, AHSS snap-through and clearance, hydraulic vs mechanical tonnage curves, off-center loading
 - Copy summary, shareable links, print, and a mobile layout
 
+## See it in 3D
+
+Four interactive three.js models live in [`3d/`](3d/) ([open](https://zov911.github.io/trim-press-tonnage-calculator/3d/)):
+
+- **[Press anatomy](https://zov911.github.io/trim-press-tonnage-calculator/3d/anatomy.html):** a straight-side mechanical press with 17 labelled parts, x-ray, section cut, explode, a "follow the power" tour and per-part actions (take out, disengage the clutch, break the light curtain, roll out the bolster for a die change).
+- **[Blanking physics](https://zov911.github.io/trim-press-tonnage-calculator/3d/physics.html):** a live blanking simulation: tonnage curve vs cutting force, flywheel slowdown, snap-through, strip feed and parts falling into a bin. Opens with the calculator's current job.
+- **[Die assembly](https://zov911.github.io/trim-press-tonnage-calculator/3d/assembly.html):** a blanking die set taken apart and put back together step by step; remove, isolate or turn any single part.
+- **[Stamping line](https://zov911.github.io/trim-press-tonnage-calculator/3d/line.html):** coil to parts on the flow: decoiler, straightener rolls, loop, servo feeder, the press with a 4-station progressive die, conveyor and scrap chopper, with buttons per machine.
+
+The physics behind them is unit-tested (`node --test 3d/test/physics.test.mjs`). Details in [`3d/README.md`](3d/README.md).
+
 ## Method
 
 ```
